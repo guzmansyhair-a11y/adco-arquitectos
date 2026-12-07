@@ -1,0 +1,46 @@
+:root{--bg:#111b21;--panel:#202c33;--linea:#2a3942;--txt:#e9edef;--sub:#8696a0;--verde:#00a884;--rojo:#ea4335;--amarillo:#f5b400}
+*{box-sizing:border-box}
+body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;background:var(--panel);position:sticky;top:0;z-index:2;flex-wrap:wrap}
+h1{font-size:18px;margin:0}
+h2{font-size:16px;margin:28px 0 8px}
+nav button{background:none;color:var(--sub);border-bottom:3px solid transparent;border-radius:0;padding:8px 14px}
+nav button.activo{color:var(--txt);border-color:var(--verde)}
+main{padding:20px 24px;max-width:1300px;margin:auto}
+.tab{display:none}.tab.activo{display:block}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+button,.boton{border:0;border-radius:8px;padding:8px 14px;background:var(--verde);color:#fff;font-weight:600;cursor:pointer;font-size:13px}
+button.sec,.boton.sec{background:var(--linea)}
+button.peligro{background:var(--rojo)}
+button:disabled{opacity:.4;cursor:default}
+input,select,textarea{background:var(--panel);color:var(--txt);border:1px solid var(--linea);border-radius:8px;padding:7px 10px;font:inherit}
+#buscar{min-width:260px;flex:1}
+.chk{color:var(--sub);font-size:13px;display:flex;gap:6px;align-items:center}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th{text-align:left;color:var(--sub);font-weight:500;font-size:12px;padding:8px;border-bottom:1px solid var(--linea);position:sticky;top:58px;background:var(--bg)}
+td{padding:6px 8px;border-bottom:1px solid var(--linea);vertical-align:middle}
+td input.nota-in{width:100%;min-width:160px;padding:4px 8px}
+td select{padding:4px 6px}
+tr:hover td{background:#182229}
+.etq{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px}
+.etq.trabajo{background:#103529;color:#25d366}
+.etq.personal,.etq.no{background:#3a2a10;color:var(--amarillo)}
+.motivo{color:var(--sub);font-size:11px;display:block}
+.archivo{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.borrado td{opacity:.4;text-decoration:line-through}
+.nota{color:var(--sub);font-size:13px}
+.vacio{color:var(--sub);text-align:center;padding:30px}
+.tarjetas{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.tarjeta{background:var(--panel);border-radius:10px;padding:12px 18px;min-width:180px}
+.tarjeta b{display:block;font-size:24px;color:#25d366}
+.tarjeta.alerta b{color:var(--amarillo)}
+.tarjeta span{color:var(--sub);font-size:12px}
+.chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.chips li{background:var(--panel);padding:4px 10px;border-radius:12px;font-size:13px}
+#tab-ajustes label{display:block;margin-bottom:14px;color:var(--sub)}
+#tab-ajustes label textarea,#tab-ajustes label input{display:block;width:100%;max-width:600px;margin-top:6px}
+[hidden]{display:none!important}
+.boton{display:inline-block}
+.x{background:none;color:var(--sub);padding:2px 6px}
+.x:hover{color:var(--rojo)}
+hr{border:0;border-top:1px solid var(--linea);margin:24px 0}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Organizador de WhatsApp</title>
+<style>
+  body{font:14px system-ui,sans-serif;width:300px;margin:0;padding:14px;background:#111b21;color:#e9edef}
+  h1{font-size:15px;margin:0 0 10px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+  .stat{background:#202c33;border-radius:8px;padding:8px;text-align:center}
+  .stat b{display:block;font-size:20px;color:#25d366}
+  .stat span{font-size:11px;color:#8696a0}
+  button{width:100%;padding:9px;margin-top:6px;border:0;border-radius:8px;background:#00a884;color:#fff;font-weight:600;cursor:pointer}
+  button.sec{background:#2a3942}
+  #estado{font-size:12px;color:#8696a0;margin-top:8px;min-height:16px}
+</style>
+</head>
+<body>
+  <h1>📒 Organizador de WhatsApp</h1>
+  <div class="stats">
+    <div class="stat"><b id="nContactos">0</b><span>contactos registrados</span></div>
+    <div class="stat"><b id="nBorrable">0 MB</b><span>multimedia no-trabajo pesada</span></div>
+  </div>
+  <button id="escanear">Escanear chats de WhatsApp Web</button>
+  <button id="panel" class="sec">Abrir panel completo</button>
+  <div id="estado"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

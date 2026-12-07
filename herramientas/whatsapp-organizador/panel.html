@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Organizador de WhatsApp – Panel</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header>
+  <h1>📒 Organizador de WhatsApp</h1>
+  <nav>
+    <button data-tab="contactos" class="activo">Contactos</button>
+    <button data-tab="multimedia">Multimedia</button>
+    <button data-tab="ajustes">Ajustes</button>
+  </nav>
+</header>
+
+<main>
+  <!-- CONTACTOS -->
+  <section id="tab-contactos" class="tab activo">
+    <div class="barra">
+      <input id="buscar" type="search" placeholder="Buscar nombre, teléfono o nota…">
+      <select id="filtroCat">
+        <option value="">Todas las categorías</option>
+        <option value="trabajo">Trabajo</option>
+        <option value="personal">Personal</option>
+        <option value="sin clasificar">Sin clasificar</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="incluirTodos"> Incluir chats donde no he escrito</label>
+      <button id="btnEscanear">🔄 Escanear WhatsApp Web</button>
+    </div>
+    <div class="barra">
+      <button id="expGoogle" class="sec">⬇ CSV para Google Contactos</button>
+      <button id="expExcel" class="sec">⬇ CSV para Excel</button>
+      <button id="expJson" class="sec">💾 Respaldo</button>
+      <label class="sec boton">📂 Restaurar respaldo<input type="file" id="impJson" accept=".json" hidden></label>
+      <span id="resumenContactos" class="nota"></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Nombre</th><th>Teléfono</th><th>Categoría</th><th>Mis envíos</th><th>Último envío</th><th>Notas</th><th></th>
+      </tr></thead>
+      <tbody id="tablaContactos"></tbody>
+    </table>
+    <p class="vacio" id="vacioContactos">Aún no hay contactos. Abre WhatsApp Web y escribe a alguien, o pulsa «Escanear».</p>
+  </section>
+
+  <!-- MULTIMEDIA -->
+  <section id="tab-multimedia" class="tab">
+    <div class="tarjetas">
+      <div class="tarjeta"><b id="mTotal">0</b><span>archivos de WhatsApp en tu PC</span></div>
+      <div class="tarjeta"><b id="mPeso">0 MB</b><span>peso total</span></div>
+      <div class="tarjeta alerta"><b id="mBorrable">0 MB</b><span>pesados y NO de trabajo</span></div>
+    </div>
+    <div class="barra">
+      <button id="btnImportar" class="sec">🔍 Buscar descargas anteriores de WhatsApp</button>
+      <button id="btnReclasificar" class="sec">↻ Reclasificar</button>
+      <select id="filtroMedia">
+        <option value="candidatos">Solo candidatos a borrar</option>
+        <option value="noTrabajo">Todo lo que no es de trabajo</option>
+        <option value="trabajo">Solo trabajo (protegido)</option>
+        <option value="todos">Todos</option>
+      </select>
+      <button id="btnBorrar" class="peligro" disabled>🗑 Borrar seleccionados</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th><input type="checkbox" id="selTodos" title="Seleccionar todos"></th>
+        <th>Archivo</th><th>Tipo</th><th>Tamaño</th><th>Chat</th><th>Clasificación</th><th>Fecha</th>
+      </tr></thead>
+      <tbody id="tablaMedia"></tbody>
+    </table>
+    <p class="vacio" id="vacioMedia">No hay archivos en esta vista.</p>
+
+    <h2>📱 Limpiar también en el teléfono</h2>
+    <p class="nota">WhatsApp no permite que una extensión borre archivos de tu celular. Para liberar espacio allí:
+      WhatsApp → <b>Ajustes → Almacenamiento y datos → Administrar almacenamiento</b>, y entra a estos chats
+      (los que no son de trabajo) para borrar videos y fotos grandes:</p>
+    <ul id="listaTelefono" class="chips"></ul>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="tab-ajustes" class="tab">
+    <label>Palabras que identifican un chat de <b>trabajo</b> (una por línea)
+      <textarea id="aPalabras" rows="10"></textarea></label>
+    <label>Extensiones de archivo que <b>siempre</b> se protegen como trabajo (una por línea)
+      <textarea id="aExt" rows="6"></textarea></label>
+    <label>Tamaño mínimo para considerar un archivo «pesado» (MB)
+      <input id="aUmbral" type="number" min="0" step="0.5"></label>
+    <button id="btnGuardarAjustes">Guardar y reclasificar</button>
+    <span id="msgAjustes" class="nota"></span>
+    <hr>
+    <button id="btnBorrarDatos" class="peligro">Borrar todos los registros de esta extensión</button>
+    <p class="nota">Esto solo borra la lista guardada en la extensión, no toca WhatsApp ni tus archivos.</p>
+  </section>
+</main>
+
+<script src="panel.js"></script>
+</body>
+</html>
