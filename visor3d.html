@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visor 3D · ADCO Arquitectos</title>
+<meta name="description" content="Abre, revisa y edita modelos 3D (SketchUp, glTF, OBJ, STL, DAE, FBX) en el navegador. Todo se procesa en tu dispositivo.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0F1C2E">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Cormorant+Garamond:wght@500;600&display=swap">
+<style>
+:root {
+  --tinta: #0F1C2E;
+  --acero: #3F5B7C;
+  --niebla: #AFC1D3;
+  --piedra: #F1F1ED;
+  --papel: #FFFFFF;
+  --gris: #4A5462;
+  --regla: #D6D9DC;
+  --alerta: #A23B2A;
+  --sel: #1E7BD6;
+  --display: "Cormorant Garamond", Cambria, Georgia, serif;
+  --texto: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--texto); color: var(--tinta); background: var(--piedra); line-height: 1.4; display: flex; flex-direction: column; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* barra superior */
+.barra { background: var(--tinta); color: var(--papel); padding: max(.55rem, env(safe-area-inset-top)) .9rem .55rem; display: flex; align-items: center; gap: .8rem; flex: none; }
+.barra img { height: 30px; width: auto; display: block; }
+.barra h1 { font-family: var(--display); font-weight: 600; font-size: 1.35rem; margin: 0; line-height: 1; white-space: nowrap; }
+.barra .archivo { color: var(--niebla); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.barra .acc { margin-left: auto; display: flex; gap: .4rem; align-items: center; }
+.bb { appearance: none; border: 1px solid rgba(255,255,255,.3); background: transparent; color: var(--papel); border-radius: 6px; padding: .4rem .65rem; min-height: 36px; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; white-space: nowrap; }
+.bb:hover { background: rgba(255,255,255,.1); }
+.bb.primario { background: var(--papel); color: var(--tinta); border-color: var(--papel); font-weight: 600; }
+.bb.primario:hover { background: var(--niebla); }
+.bb[disabled] { opacity: .4; cursor: default; }
+.menu { position: relative; }
+.menu .lista { position: absolute; right: 0; top: calc(100% + 6px); background: var(--papel); color: var(--tinta); border-radius: 8px; box-shadow: 0 10px 30px rgba(15,28,46,.3); padding: .35rem; min-width: 250px; z-index: 30; }
+.menu .lista button { display: flex; width: 100%; text-align: left; border: 0; background: none; padding: .55rem .7rem; border-radius: 5px; cursor: pointer; flex-direction: column; }
+.menu .lista button:hover { background: var(--piedra); }
+.menu .lista small { color: var(--gris); font-size: .74rem; }
+
+/* cuerpo */
+.cuerpo { flex: 1; display: flex; min-height: 0; position: relative; }
+.panel { width: 270px; flex: none; background: var(--papel); border-right: 1px solid var(--regla); display: flex; flex-direction: column; min-height: 0; }
+.panel.der { border-right: 0; border-left: 1px solid var(--regla); width: 290px; }
+.panel h2 { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gris); font-weight: 600; margin: 0; padding: .75rem .9rem .45rem; display: flex; justify-content: space-between; align-items: center; }
+.panel .scroll { overflow: auto; flex: 1; min-height: 0; padding: 0 .4rem .8rem; }
+.panel .cerrar { display: none; }
+
+.arbol { list-style: none; margin: 0; padding: 0; font-size: .86rem; }
+.arbol ul { list-style: none; margin: 0; padding-left: .9rem; }
+.nodo { display: flex; align-items: center; gap: .2rem; padding: .18rem .3rem; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.nodo:hover { background: var(--piedra); }
+.nodo.sel { background: #DCEAF8; color: #0d3d6b; }
+.nodo .flecha, .nodo .ojo { border: 0; background: none; padding: 0; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--gris); flex: none; }
+.nodo .flecha svg { width: 12px; height: 12px; transition: transform .15s; }
+.nodo .flecha.abierta svg { transform: rotate(90deg); }
+.nodo .nom { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.nodo.oculto .nom { color: #9aa3ad; text-decoration: line-through; }
+.nodo .ojo { opacity: 0; }
+.nodo:hover .ojo, .nodo.oculto .ojo { opacity: 1; }
+.nodo .ojo svg { width: 15px; height: 15px; }
+.nodo .tipo { font-size: .68rem; color: #8a939d; }
+
+.bloque { border-top: 1px solid var(--regla); padding: .7rem .5rem .2rem; }
+.bloque:first-child { border-top: 0; }
+.bloque h3 { font-size: .8rem; margin: 0 0 .5rem; font-weight: 600; }
+.campo { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: .4rem; margin-bottom: .45rem; font-size: .8rem; color: var(--gris); }
+.campo input[type=text], .campo input[type=number], .campo select { width: 100%; border: 1px solid var(--regla); border-radius: 5px; padding: .3rem .45rem; min-height: 30px; background: var(--papel); color: var(--tinta); font-size: .85rem; }
+.tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; }
+.tres label { display: flex; flex-direction: column; font-size: .68rem; color: var(--gris); gap: .1rem; }
+.tres input { width: 100%; border: 1px solid var(--regla); border-radius: 5px; padding: .28rem .35rem; min-height: 30px; font-size: .82rem; }
+.tres label.x span { color: #C0392B; } .tres label.y span { color: #2E8B3A; } .tres label.z span { color: #2B5FC7; }
+.dato { font-size: .82rem; color: var(--gris); margin: 0 0 .5rem; }
+.dato b { color: var(--tinta); font-weight: 600; }
+.botones { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .55rem; }
+.b { appearance: none; border: 1px solid var(--regla); background: var(--papel); color: var(--tinta); border-radius: 5px; padding: .3rem .55rem; min-height: 30px; font-size: .8rem; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; }
+.b:hover { background: var(--piedra); }
+.b.peligro { color: var(--alerta); }
+.b svg.ic { width: 15px; height: 15px; }
+.mats { list-style: none; margin: 0; padding: 0; }
+.mats li { display: flex; align-items: center; gap: .5rem; font-size: .8rem; padding: .22rem 0; }
+.mats input[type=color] { width: 30px; height: 26px; border: 1px solid var(--regla); border-radius: 4px; padding: 0; background: none; cursor: pointer; flex: none; }
+.mats .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mats input[type=range] { width: 64px; }
+.vaciop { font-size: .82rem; color: var(--gris); padding: .4rem .5rem; }
+
+/* lienzo */
+.vista { flex: 1; position: relative; min-width: 0; background: linear-gradient(#E9EDF1, #F7F7F4); }
+.vista canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.herr { position: absolute; left: 50%; bottom: max(.8rem, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: .25rem; background: var(--papel); border-radius: 10px; padding: .3rem; box-shadow: 0 6px 24px rgba(15,28,46,.18); max-width: calc(100% - 1.2rem); overflow-x: auto; scrollbar-width: none; }
+.herr::-webkit-scrollbar { display: none; }
+.herr button { appearance: none; border: 0; background: none; border-radius: 7px; min-width: 42px; height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: var(--tinta); padding: 0 .35rem; font-size: .62rem; gap: 1px; flex: none; }
+.herr button:hover { background: var(--piedra); }
+.herr button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+.herr .sep { width: 1px; background: var(--regla); margin: .3rem .15rem; flex: none; }
+.vistas { position: absolute; right: .7rem; top: .7rem; display: flex; flex-direction: column; gap: .25rem; }
+.vistas button { appearance: none; border: 0; background: rgba(255,255,255,.92); border-radius: 6px; padding: .35rem .55rem; font-size: .74rem; cursor: pointer; box-shadow: 0 2px 8px rgba(15,28,46,.12); color: var(--tinta); }
+.vistas button:hover { background: var(--papel); }
+.vistas button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+.estado { position: absolute; left: .7rem; top: .7rem; background: rgba(255,255,255,.9); border-radius: 6px; padding: .35rem .6rem; font-size: .75rem; color: var(--gris); box-shadow: 0 2px 8px rgba(15,28,46,.1); max-width: calc(100% - 7rem); pointer-events: none; }
+.corte { position: absolute; left: .7rem; top: 2.9rem; background: var(--papel); border-radius: 8px; padding: .55rem .7rem; box-shadow: 0 4px 16px rgba(15,28,46,.15); font-size: .8rem; display: flex; flex-direction: column; gap: .4rem; width: 220px; }
+.corte .fila { display: flex; gap: .4rem; align-items: center; }
+.corte select { border: 1px solid var(--regla); border-radius: 5px; padding: .2rem .3rem; flex: 1; }
+.corte input[type=range] { width: 100%; }
+.etq { position: absolute; transform: translate(-50%, -50%); background: var(--tinta); color: var(--papel); font-size: .75rem; padding: .15rem .4rem; border-radius: 4px; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.punto { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #fff; background: #E67E22; box-shadow: 0 0 0 1px rgba(0,0,0,.3); pointer-events: none; }
+.punto.vert { background: #27AE60; border-radius: 2px; }
+
+.inicio { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1.2rem; }
+.inicio .caja { background: var(--papel); border-radius: 12px; padding: 1.6rem 1.5rem 1.3rem; max-width: 520px; width: 100%; box-shadow: 0 10px 40px rgba(15,28,46,.15); text-align: center; }
+.inicio h2 { font-family: var(--display); font-weight: 600; font-size: 1.8rem; margin: 0 0 .3rem; }
+.inicio p { color: var(--gris); margin: 0 0 1rem; font-size: .92rem; }
+.inicio .btns { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-bottom: 1rem; }
+.btn { appearance: none; border: 1px solid var(--tinta); background: var(--papel); color: var(--tinta); border-radius: 6px; padding: .7rem 1.1rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; }
+.btn:hover { background: var(--piedra); }
+.btn.primario { background: var(--tinta); color: var(--papel); }
+.btn.primario:hover { background: var(--acero); border-color: var(--acero); }
+.inicio details { text-align: left; font-size: .84rem; color: var(--gris); border-top: 1px solid var(--regla); padding-top: .8rem; }
+.inicio summary { cursor: pointer; color: var(--tinta); font-weight: 500; }
+.inicio details ol, .inicio details ul { padding-left: 1.2rem; margin: .5rem 0; }
+.inicio .formatos { font-size: .76rem; color: #7b848e; margin-top: .6rem; }
+.soltar { position: absolute; inset: .6rem; border: 3px dashed var(--acero); border-radius: 12px; background: rgba(63,91,124,.12); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 600; color: var(--acero); pointer-events: none; z-index: 10; }
+
+.cargando { position: fixed; inset: 0; background: rgba(15,28,46,.6); color: var(--papel); z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; font-weight: 500; }
+.giro { width: 44px; height: 44px; border: 4px solid rgba(255,255,255,.25); border-top-color: var(--papel); border-radius: 50%; animation: giro .9s linear infinite; }
+@keyframes giro { to { transform: rotate(360deg); } }
+.aviso { position: fixed; left: 50%; bottom: 5.4rem; transform: translateX(-50%); background: var(--tinta); color: var(--papel); padding: .6rem 1rem; border-radius: 6px; font-size: .88rem; z-index: 50; max-width: calc(100% - 2rem); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+
+.solo-movil { display: none !important; }
+@media (max-width: 900px) {
+  .barra h1 { font-size: 1.15rem; }
+  .barra .archivo { display: none; }
+  .bb .txt { display: none; }
+  .panel { position: absolute; top: 0; bottom: 0; z-index: 20; box-shadow: 0 0 30px rgba(15,28,46,.25); width: min(320px, 88vw); transform: translateX(-105%); transition: transform .2s; }
+  .panel.der { right: 0; width: min(320px, 88vw); transform: translateX(105%); }
+  .panel.abierto { transform: none; }
+  .panel .cerrar { display: inline-flex; }
+  .solo-movil { display: flex !important; }
+  .estado { display: none; }
+}
+@media (max-width: 520px) {
+  .barra { gap: .5rem; padding-left: .6rem; padding-right: .6rem; }
+  .barra h1 { display: none; }
+  .barra .acc { gap: .3rem; }
+  .bb { padding: .4rem .5rem; }
+  .vistas button { padding: .3rem .45rem; font-size: .7rem; }
+}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three/three.module.min.js", "three/addons/": "./lib/three/addons/" } }
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-abrir" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-2 6z"/></symbol>
+  <symbol id="i-mover" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9 6m3-3 3 3m-3 15-3-3m3 3 3-3M3 12l3-3m-3 3 3 3m15-3-3-3m3 3-3 3"/></symbol>
+  <symbol id="i-rotar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></symbol>
+  <symbol id="i-escala" viewBox="0 0 24 24"><path d="M4 20V10h10v10zM14 10l6-6m0 0h-5m5 0v5"/></symbol>
+  <symbol id="i-medir" viewBox="0 0 24 24"><path d="m3 17 14-14 4 4L7 21zM7 13l2 2m1-5 2 2m1-5 2 2"/></symbol>
+  <symbol id="i-corte" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4" /><path d="M2 12h20" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-encuadre" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-capas" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-props" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-ojo-no" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.7M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.700 9.700 0 0 0 4.400-1"/></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-borrar" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-caja" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12 4 7.5"/></symbol>
+  <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-suelo" viewBox="0 0 24 24"><path d="M3 20h18M12 4v11m-4-4 4 4 4-4"/></symbol>
+</svg>
+
+<header class="barra">
+  <a href="index.html" aria-label="Inicio ADCO"><img src="img/logo-adco-blanco.png" alt="ADCO"></a>
+  <h1>Visor 3D</h1>
+  <span class="archivo" id="nombreArchivo"></span>
+  <div class="acc">
+    <button class="bb solo-movil" id="btnArbol" title="Objetos"><svg class="ic"><use href="#i-capas"/></svg></button>
+    <button class="bb" id="btnUndo" title="Deshacer (Ctrl+Z)" disabled><svg class="ic"><use href="#i-undo"/></svg></button>
+    <button class="bb" id="btnRedo" title="Rehacer (Ctrl+Y)" disabled><svg class="ic"><use href="#i-redo"/></svg></button>
+    <div class="menu">
+      <button class="bb" id="btnAgregar" title="Agregar"><svg class="ic"><use href="#i-caja"/></svg><span class="txt">Agregar</span></button>
+      <div class="lista" id="menuAgregar" hidden>
+        <button data-agregar="caja">Caja<small>1 × 1 × 1 m</small></button>
+        <button data-agregar="cilindro">Cilindro<small>Ø 0.50 m, 3 m de alto (columna)</small></button>
+        <button data-agregar="losa">Losa / plano<small>5 × 5 m, 15 cm de espesor</small></button>
+        <button data-agregar="muro">Muro<small>4 m de largo, 2.70 m de alto, 15 cm</small></button>
+        <button data-agregar="persona">Persona de escala<small>1.70 m</small></button>
+        <button data-agregar="archivo">Importar otro archivo al modelo<small>Se agrega sin borrar lo que ya hay</small></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="bb" id="btnExportar" title="Exportar" disabled><svg class="ic"><use href="#i-bajar"/></svg><span class="txt">Exportar</span></button>
+      <div class="lista" id="menuExportar" hidden>
+        <button data-exportar="glb">GLB (glTF binario)<small>Conserva materiales y jerarquía</small></button>
+        <button data-exportar="obj">OBJ<small>Eje Z arriba, en metros · para SketchUp, Revit, Rhino</small></button>
+        <button data-exportar="stl">STL<small>Eje Z arriba, en metros · impresión 3D, SketchUp</small></button>
+        <button data-exportar="png">Imagen PNG<small>Captura de la vista actual</small></button>
+      </div>
+    </div>
+    <button class="bb primario" id="btnAbrir"><svg class="ic"><use href="#i-abrir"/></svg><span class="txt">Abrir</span></button>
+    <button class="bb solo-movil" id="btnProps" title="Propiedades"><svg class="ic"><use href="#i-props"/></svg></button>
+  </div>
+</header>
+
+<div class="cuerpo">
+  <aside class="panel" id="panelArbol">
+    <h2>Objetos <button class="b cerrar" data-cerrar="panelArbol" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></h2>
+    <div class="scroll"><ul class="arbol" id="arbol"></ul><p class="vaciop" id="arbolVacio">Abre un modelo para ver sus grupos y componentes.</p></div>
+  </aside>
+
+  <section class="vista" id="vista">
+    <div class="estado" id="estado">Clic: seleccionar · Doble clic: entrar al grupo · Arrastrar: orbitar · Clic derecho: desplazar · Rueda: zoom</div>
+    <div class="vistas">
+      <button data-vista="iso">Iso</button>
+      <button data-vista="planta">Planta</button>
+      <button data-vista="frente">Frente</button>
+      <button data-vista="lado">Lado</button>
+      <button data-vista="paralela" id="btnParalela" aria-pressed="false" title="Proyección paralela">Paralela</button>
+    </div>
+    <div class="corte" id="panelCorte" hidden>
+      <div class="fila"><b>Corte</b><select id="corteEje"><option value="y">Horizontal (planta)</option><option value="x">Vertical X</option><option value="z">Vertical Y</option></select></div>
+      <input type="range" id="corteVal" min="0" max="1000" value="500">
+      <div class="fila" style="justify-content:space-between"><span id="corteTxt"></span><label><input type="checkbox" id="corteInv"> Invertir</label></div>
+    </div>
+    <div class="herr" role="toolbar" aria-label="Herramientas">
+      <button data-modo="seleccionar" aria-pressed="true" title="Seleccionar (Q)"><svg class="ic"><use href="#i-cursor"/></svg>Selec.</button>
+      <button data-modo="mover" aria-pressed="false" title="Mover (W)"><svg class="ic"><use href="#i-mover"/></svg>Mover</button>
+      <button data-modo="rotar" aria-pressed="false" title="Rotar (E)"><svg class="ic"><use href="#i-rotar"/></svg>Rotar</button>
+      <button data-modo="escalar" aria-pressed="false" title="Escalar (R)"><svg class="ic"><use href="#i-escala"/></svg>Escala</button>
+      <button data-modo="medir" aria-pressed="false" title="Medir (M)"><svg class="ic"><use href="#i-medir"/></svg>Medir</button>
+      <span class="sep"></span>
+      <button id="btnCorte" aria-pressed="false" title="Plano de corte (S)"><svg class="ic"><use href="#i-corte"/></svg>Corte</button>
+      <button id="btnEncuadre" title="Encuadrar (F)"><svg class="ic"><use href="#i-encuadre"/></svg>Ver todo</button>
+    </div>
+    <div class="inicio" id="inicio">
+      <div class="caja">
+        <h2>Visor y editor 3D</h2>
+        <p>Abre un modelo, recórrelo, mide, haz cortes, mueve o recolorea elementos y vuelve a exportarlo. Nada se sube a internet.</p>
+        <div class="btns">
+          <button class="btn primario" id="btnAbrir2"><svg class="ic"><use href="#i-abrir"/></svg>Abrir modelo</button>
+          <button class="btn" id="btnEjemplo"><svg class="ic"><use href="#i-caja"/></svg>Ver un ejemplo</button>
+        </div>
+        <details>
+          <summary>¿Cómo abro un archivo de SketchUp (.skp)?</summary>
+          <p>Los navegadores no pueden leer el formato .skp directamente. Expórtalo desde SketchUp y abre el archivo exportado aquí:</p>
+          <ol>
+            <li>En SketchUp: <b>Archivo › Exportar › Modelo 3D…</b></li>
+            <li>Elige <b>glTF / GLB</b> si tu versión lo tiene; si no, <b>COLLADA (.dae)</b>. También sirven <b>OBJ</b> o <b>STL</b>.</li>
+            <li>Si exportas .dae u .obj con texturas, selecciona aquí el archivo junto con su carpeta de texturas (o comprímelos en un .zip). Un .kmz también se puede abrir.</li>
+          </ol>
+          <p>Para regresar los cambios a SketchUp, exporta <b>OBJ</b> o <b>STL</b> desde aquí y usa <b>Archivo › Importar</b> en SketchUp (unidades: metros).</p>
+        </details>
+        <p class="formatos">GLB · glTF · DAE · KMZ · OBJ (+MTL) · STL · FBX · PLY · 3MF · ZIP — también puedes arrastrar los archivos aquí.</p>
+      </div>
+    </div>
+    <div class="soltar" id="soltar" hidden>Suelta el modelo aquí</div>
+  </section>
+
+  <aside class="panel der" id="panelProps">
+    <h2>Propiedades <button class="b cerrar" data-cerrar="panelProps" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></h2>
+    <div class="scroll" id="props"></div>
+  </aside>
+</div>
+
+<input type="file" id="archivo" multiple accept=".glb,.gltf,.dae,.kmz,.obj,.mtl,.stl,.fbx,.ply,.3mf,.zip,.png,.jpg,.jpeg,.bmp,.tga,.tif,.tiff,.webp,.bin" hidden>
+<input type="file" id="archivoAgregar" multiple accept=".glb,.gltf,.dae,.kmz,.obj,.mtl,.stl,.fbx,.ply,.3mf,.zip,.png,.jpg,.jpeg,.bmp,.tga,.tif,.tiff,.webp,.bin" hidden>
+<div class="cargando" id="cargando" hidden><div class="giro"></div><span id="cargandoTxt">Abriendo modelo…</span></div>
+<div class="aviso" id="aviso" hidden></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { unzipSync } from 'three/addons/libs/fflate.module.js';
+
+const $ = (id) => document.getElementById(id);
+const vista = $('vista');
+
+/* ------------------------------------------------------------------ escena */
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+vista.prepend(renderer.domElement);
+renderer.domElement.tabIndex = 0;
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camPersp = new THREE.PerspectiveCamera(45, 1, 0.05, 5000);
+const camOrto = new THREE.OrthographicCamera(-10, 10, 10, -10, -5000, 5000);
+let camera = camPersp;
+camPersp.position.set(18, 14, 22);
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb8b2a6, 0.9);
+scene.add(hemi);
+const sol = new THREE.DirectionalLight(0xffffff, 1.6);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.bias = -0.0004;
+sol.shadow.normalBias = 0.02;
+scene.add(sol, sol.target);
+
+const ayudas = new THREE.Group(); ayudas.name = '__ayudas';
+scene.add(ayudas);
+let rejilla = null;
+const piso = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.18 }));
+piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; piso.name = '__piso';
+ayudas.add(piso);
+function ejes(tam) {
+  const g = new THREE.Group();
+  const mk = (a, b, color) => { const geo = new THREE.BufferGeometry().setFromPoints([a, b]); return new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: .8 })); };
+  g.add(mk(new THREE.Vector3(0, .002, 0), new THREE.Vector3(tam, .002, 0), 0xC0392B)); // X rojo
+  g.add(mk(new THREE.Vector3(0, .002, 0), new THREE.Vector3(0, .002, -tam), 0x2E8B3A)); // Y verde (fondo)
+  g.add(mk(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, tam, 0), 0x2B5FC7)); // Z azul (alto)
+  return g;
+}
+let ejesObj = null;
+function ponerRejilla(tam) {
+  if (rejilla) { ayudas.remove(rejilla); rejilla.geometry.dispose(); }
+  if (ejesObj) ayudas.remove(ejesObj);
+  const paso = tam > 400 ? 10 : tam > 80 ? 5 : 1;
+  const t = Math.max(20, Math.ceil(tam / paso) * paso * 2);
+  rejilla = new THREE.GridHelper(t, Math.round(t / paso), 0xb9c1c9, 0xd9dee2);
+  rejilla.material.transparent = true; rejilla.material.opacity = .7; rejilla.material.depthWrite = false;
+  rejilla.position.y = -0.001;
+  ayudas.add(rejilla);
+  ejesObj = ejes(t / 2); ayudas.add(ejesObj);
+}
+ponerRejilla(20);
+
+const modelo = new THREE.Group(); modelo.name = 'Modelo';
+scene.add(modelo);
+
+const orbita = new OrbitControls(camera, renderer.domElement);
+orbita.enableDamping = true; orbita.dampingFactor = 0.12; orbita.screenSpacePanning = true;
+orbita.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+
+const gizmo = new TransformControls(camera, renderer.domElement);
+gizmo.setSize(0.9);
+scene.add(gizmo);
+gizmo.addEventListener('dragging-changed', (e) => { orbita.enabled = !e.value; });
+
+const cajaSel = new THREE.Box3Helper(new THREE.Box3(), 0x1E7BD6);
+cajaSel.material.depthTest = false; cajaSel.material.transparent = true; cajaSel.renderOrder = 999; cajaSel.visible = false;
+ayudas.add(cajaSel);
+
+function tamano() {
+  const w = vista.clientWidth, h = vista.clientHeight;
+  renderer.setSize(w, h, false);
+  camPersp.aspect = w / h; camPersp.updateProjectionMatrix();
+  ajustarOrto();
+  pedirRender();
+}
+function ajustarOrto() {
+  const w = vista.clientWidth, h = vista.clientHeight || 1;
+  const d = camPersp.position.distanceTo(orbita.target);
+  const alto = 2 * d * Math.tan(THREE.MathUtils.degToRad(camPersp.fov / 2));
+  camOrto.left = -alto * w / h / 2; camOrto.right = alto * w / h / 2; camOrto.top = alto / 2; camOrto.bottom = -alto / 2;
+  camOrto.updateProjectionMatrix();
+}
+new ResizeObserver(tamano).observe(vista);
+
+let necesitaRender = true;
+function pedirRender() { necesitaRender = true; }
+orbita.addEventListener('change', pedirRender);
+gizmo.addEventListener('change', () => { if (seleccion) actualizarCajaSel(); pedirRender(); });
+function bucle() {
+  requestAnimationFrame(bucle);
+  if (orbita.update()) necesitaRender = true;
+  if (!necesitaRender) return;
+  necesitaRender = false;
+  if (camera === camOrto) { camOrto.position.copy(camPersp.position); camOrto.quaternion.copy(camPersp.quaternion); }
+  renderer.render(scene, camera);
+  actualizarEtiquetas();
+}
+
+/* -------------------------------------------------------------- utilidades */
+const avisoEl = $('aviso'); let avisoT;
+function aviso(txt, ms = 3200) { avisoEl.textContent = txt; avisoEl.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => avisoEl.hidden = true, ms); }
+function cargando(on, txt) { $('cargando').hidden = !on; if (txt) $('cargandoTxt').textContent = txt; }
+const fmt = (m) => {
+  const a = Math.abs(m);
+  if (a >= 1) return m.toFixed(2) + ' m';
+  if (a >= 0.01) return (m * 100).toFixed(1) + ' cm';
+  return (m * 1000).toFixed(1) + ' mm';
+};
+const n2 = (v) => Math.round(v * 1000) / 1000;
+function cajaDe(obj) {
+  const b = new THREE.Box3();
+  obj.updateWorldMatrix(true, true);
+  obj.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine) b.expandByObject(o, false); });
+  if (b.isEmpty()) b.expandByObject(obj);
+  return b;
+}
+function esAyuda(o) { for (let p = o; p; p = p.parent) if (p === ayudas || p === gizmo) return true; return false; }
+function nombreDe(o) {
+  if (o.name) return o.name;
+  if (o.isMesh) return o.material && !Array.isArray(o.material) && o.material.name ? 'Malla · ' + o.material.name : 'Malla';
+  if (o.isLine || o.isLineSegments) return 'Aristas';
+  return o.children.length ? 'Grupo' : 'Objeto';
+}
+function descargar(blob, nombre) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function base() { return (nombreArchivo || 'modelo').replace(/\.[^.]+$/, ''); }
+
+/* ------------------------------------------------------------ deshacer */
+const pilaU = [], pilaR = [];
+function registrar(op) { pilaU.push(op); if (pilaU.length > 200) pilaU.shift(); pilaR.length = 0; estadoUndo(); }
+function deshacer() { const op = pilaU.pop(); if (!op) return; op.undo(); pilaR.push(op); estadoUndo(); refrescar(); aviso('Deshecho: ' + op.label, 1600); }
+function rehacer() { const op = pilaR.pop(); if (!op) return; op.redo(); pilaU.push(op); estadoUndo(); refrescar(); aviso('Rehecho: ' + op.label, 1600); }
+function estadoUndo() { $('btnUndo').disabled = !pilaU.length; $('btnRedo').disabled = !pilaR.length; }
+function refrescar() { if (seleccion && !seleccion.parent) seleccionar(null); else { if (seleccion) actualizarCajaSel(); pintarProps(); } pintarArbol(); recalcularEscena(false); pedirRender(); }
+function opTransform(obj, antes, despues, label) {
+  registrar({ label, undo: () => { obj.matrix.copy(antes).decompose(obj.position, obj.quaternion, obj.scale); }, redo: () => { obj.matrix.copy(despues).decompose(obj.position, obj.quaternion, obj.scale); } });
+}
+function cambiarTransform(obj, fn, label) {
+  obj.updateMatrix(); const antes = obj.matrix.clone();
+  fn(); obj.updateMatrix(); opTransform(obj, antes, obj.matrix.clone(), label); refrescar();
+}
+
+/* ------------------------------------------------------------ selección */
+let seleccion = null;
+let modo = 'seleccionar';
+function seleccionar(obj) {
+  seleccion = obj;
+  if (obj && ['mover', 'rotar', 'escalar'].includes(modo)) gizmo.attach(obj); else gizmo.detach();
+  actualizarCajaSel();
+  pintarProps(); marcarArbol();
+  pedirRender();
+}
+function actualizarCajaSel() {
+  if (!seleccion) { cajaSel.visible = false; return; }
+  cajaSel.box.copy(cajaDe(seleccion)); cajaSel.visible = !cajaSel.box.isEmpty();
+}
+let antesGizmo = null;
+gizmo.addEventListener('mouseDown', () => { if (gizmo.object) { gizmo.object.updateMatrix(); antesGizmo = gizmo.object.matrix.clone(); } });
+gizmo.addEventListener('mouseUp', () => {
+  const o = gizmo.object; if (!o || !antesGizmo) return;
+  o.updateMatrix();
+  if (!o.matrix.equals(antesGizmo)) opTransform(o, antesGizmo, o.matrix.clone(), { translate: 'mover', rotate: 'rotar', scale: 'escalar' }[gizmo.mode]);
+  antesGizmo = null; pintarProps(); recalcularEscena(false);
+});
+
+function ponerModo(m) {
+  modo = m;
+  document.querySelectorAll('[data-modo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === m)));
+  const tc = { mover: 'translate', rotar: 'rotate', escalar: 'scale' }[m];
+  if (tc) { gizmo.setMode(tc); if (seleccion) gizmo.attach(seleccion); } else gizmo.detach();
+  gizmo.showX = gizmo.showZ = true; gizmo.showY = true;
+  if (m !== 'medir') limpiarMedidaEnCurso();
+  $('estado').textContent = {
+    seleccionar: 'Clic: seleccionar · Doble clic: entrar al grupo · Alt+clic: pieza suelta · Arrastrar: orbitar',
+    mover: 'Arrastra las flechas o planos del gizmo · Mantén Shift para mover de 10 en 10 cm',
+    rotar: 'Arrastra los anillos · Mantén Shift para girar de 15° en 15°',
+    escalar: 'Arrastra los cubos (el centro escala uniforme) · Shift: pasos de 10 %',
+    medir: 'Clic en dos puntos para medir · se ajusta a vértices · Esc: borrar cotas',
+  }[m];
+  pedirRender();
+}
+document.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => ponerModo(b.dataset.modo)));
+
+/* raycasting */
+const ray = new THREE.Raycaster();
+ray.params.Line.threshold = 0.05;
+const ptr = new THREE.Vector2();
+function golpe(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObject(modelo, true).filter((h) => h.object.isMesh && visibleReal(h.object) && dentroDeCorte(h.point));
+  return hits[0] || null;
+}
+function visibleReal(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
+function niveles(mesh) {
+  const ruta = [];
+  for (let o = mesh; o && o !== modelo; o = o.parent) ruta.unshift(o);
+  return ruta.filter((o, i) => i === ruta.length - 1 || o.parent.children.length > 1);
+}
+function elegir(mesh, profundizar, suelta) {
+  const lv = niveles(mesh);
+  if (suelta) return lv[lv.length - 1];
+  const i = lv.indexOf(seleccion);
+  if (profundizar && i >= 0 && i < lv.length - 1) return lv[i + 1];
+  if (!profundizar && i >= 0) return seleccion; // mismo contexto
+  // ¿la selección actual es hermana de algún nivel? (estamos "dentro" de un grupo)
+  if (seleccion) for (const o of lv) if (o.parent === seleccion.parent) return o;
+  return lv[0];
+}
+let abajo = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { abajo = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!abajo || abajo.b !== 0) return;
+  const mov = Math.hypot(e.clientX - abajo.x, e.clientY - abajo.y);
+  abajo = null;
+  if (mov > 5 || gizmo.dragging || gizmo.axis) return;
+  if (modo === 'medir') { clicMedir(e); return; }
+  const h = golpe(e);
+  if (!h) { seleccionar(null); return; }
+  seleccionar(elegir(h.object, false, e.altKey));
+});
+renderer.domElement.addEventListener('dblclick', (e) => {
+  if (modo === 'medir') return;
+  const h = golpe(e);
+  if (h) seleccionar(elegir(h.object, true, e.altKey));
+  else seleccionar(null);
+});
+renderer.domElement.addEventListener('pointermove', (e) => { if (modo === 'medir' && e.buttons === 0) moverMedir(e); });
+
+/* ------------------------------------------------------------ medir */
+const medidas = []; // {a,b,linea,etq}
+let medidaA = null;
+const etiquetasEl = document.createElement('div'); vista.appendChild(etiquetasEl);
+const puntoEl = document.createElement('div'); puntoEl.className = 'punto'; puntoEl.hidden = true; vista.appendChild(puntoEl);
+let lineaTemp = null, etqTemp = null;
+const _v = new THREE.Vector3();
+function aPantalla(p) {
+  _v.copy(p).project(camera);
+  return { x: (_v.x + 1) / 2 * vista.clientWidth, y: (1 - _v.y) / 2 * vista.clientHeight, ok: _v.z < 1 };
+}
+function puntoAjustado(e) {
+  const h = golpe(e); if (!h) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  let mejor = null, dmin = 14;
+  if (h.face) {
+    const pos = h.object.geometry.attributes.position;
+    for (const i of [h.face.a, h.face.b, h.face.c]) {
+      const w = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(h.object.matrixWorld);
+      const s = aPantalla(w); const d = Math.hypot(s.x - mx, s.y - my);
+      if (d < dmin) { dmin = d; mejor = w; }
+    }
+  }
+  return mejor ? { p: mejor, vert: true } : { p: h.point.clone(), vert: false };
+}
+function lineaMedida(a, b) {
+  const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xE67E22, depthTest: false, transparent: true }));
+  l.renderOrder = 1000; ayudas.add(l); return l;
+}
+function nuevaEtq() { const d = document.createElement('div'); d.className = 'etq'; etiquetasEl.appendChild(d); return d; }
+function moverMedir(e) {
+  const q = puntoAjustado(e);
+  if (!q) { puntoEl.hidden = true; return; }
+  const s = aPantalla(q.p); puntoEl.hidden = false; puntoEl.className = 'punto' + (q.vert ? ' vert' : '');
+  puntoEl.style.left = s.x + 'px'; puntoEl.style.top = s.y + 'px';
+  if (medidaA) {
+    if (!lineaTemp) { lineaTemp = lineaMedida(medidaA, q.p); etqTemp = nuevaEtq(); }
+    lineaTemp.geometry.setFromPoints([medidaA, q.p]); lineaTemp.userData = { a: medidaA, b: q.p };
+    etqTemp.textContent = fmt(medidaA.distanceTo(q.p)) + detalle(medidaA, q.p);
+  }
+  pedirRender();
+}
+function detalle(a, b) {
+  const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y), dz = Math.abs(b.z - a.z), t = a.distanceTo(b);
+  if (t < 1e-6) return '';
+  const ejes = [dx, dz, dy].filter((v) => v > t * 0.002).length;
+  return ejes > 1 ? `  (Δh ${fmt(dy)})` : '';
+}
+function clicMedir(e) {
+  const q = puntoAjustado(e); if (!q) return;
+  if (!medidaA) { medidaA = q.p; return; }
+  const b = q.p;
+  if (lineaTemp) { ayudas.remove(lineaTemp); etqTemp.remove(); lineaTemp = etqTemp = null; }
+  const l = lineaMedida(medidaA, b); const et = nuevaEtq();
+  et.textContent = fmt(medidaA.distanceTo(b)) + detalle(medidaA, b);
+  medidas.push({ a: medidaA, b, linea: l, etq: et });
+  medidaA = null; pedirRender();
+}
+function limpiarMedidaEnCurso() {
+  medidaA = null; puntoEl.hidden = true;
+  if (lineaTemp) { ayudas.remove(lineaTemp); etqTemp.remove(); lineaTemp = etqTemp = null; }
+}
+function borrarMedidas() {
+  limpiarMedidaEnCurso();
+  for (const m of medidas) { ayudas.remove(m.linea); m.linea.geometry.dispose(); m.etq.remove(); }
+  medidas.length = 0; pedirRender();
+}
+function actualizarEtiquetas() {
+  const todos = medidas.map((m) => [m.a, m.b, m.etq]);
+  if (lineaTemp && lineaTemp.userData.a) todos.push([lineaTemp.userData.a, lineaTemp.userData.b, etqTemp]);
+  for (const [a, b, el] of todos) {
+    const s = aPantalla(new THREE.Vector3().addVectors(a, b).multiplyScalar(.5));
+    el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; el.hidden = !s.ok;
+  }
+}
+
+/* ------------------------------------------------------------ corte */
+const planoCorte = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+let corteOn = false;
+function dentroDeCorte(p) { return !corteOn || planoCorte.distanceToPoint(p) >= 0; }
+function aplicarCorte() {
+  renderer.clippingPlanes = corteOn ? [planoCorte] : [];
+  $('panelCorte').hidden = !corteOn; $('btnCorte').setAttribute('aria-pressed', String(corteOn));
+  if (!corteOn) { pedirRender(); return; }
+  const eje = $('corteEje').value, inv = $('corteInv').checked;
+  const b = cajaDe(modelo); if (b.isEmpty()) return;
+  const t = $('corteVal').value / 1000;
+  const lo = b.min[eje], hi = b.max[eje];
+  const v = lo + (hi - lo) * t;
+  const n = new THREE.Vector3(); n[eje] = inv ? 1 : -1;
+  planoCorte.normal.copy(n); planoCorte.constant = inv ? -v : v;
+  const etiqueta = eje === 'y' ? 'Altura' : eje === 'x' ? 'X' : 'Y';
+  $('corteTxt').textContent = `${etiqueta}: ${fmt(eje === 'z' ? -v : v)}`;
+  pedirRender();
+}
+$('btnCorte').addEventListener('click', () => { corteOn = !corteOn; if (corteOn && $('corteEje').value === 'y') { const b = cajaDe(modelo); if (!b.isEmpty()) { const h = Math.min(b.max.y, b.min.y + 1.2); $('corteVal').value = Math.round((h - b.min.y) / Math.max(1e-6, b.max.y - b.min.y) * 1000); } } aplicarCorte(); });
+['corteEje', 'corteVal', 'corteInv'].forEach((id) => $(id).addEventListener('input', aplicarCorte));
+
+/* ------------------------------------------------------------ cámara */
+function encuadrar(obj = modelo, dir = null) {
+  const b = cajaDe(obj);
+  if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3()); const r = b.getBoundingSphere(new THREE.Sphere()).radius || 1;
+  const d = dir || camPersp.position.clone().sub(orbita.target).normalize();
+  if (d.lengthSq() < 1e-6) d.set(1, .8, 1).normalize();
+  const vf = THREE.MathUtils.degToRad(camPersp.fov / 2), hf = Math.atan(Math.tan(vf) * camPersp.aspect);
+  const dist = r / Math.sin(Math.min(vf, hf)) * 0.78;
+  orbita.target.copy(c); camPersp.position.copy(c).addScaledVector(d, dist);
+  camPersp.near = Math.max(0.01, dist / 1000); camPersp.far = dist * 100; camPersp.updateProjectionMatrix();
+  camOrto.near = -dist * 50; camOrto.far = dist * 50;
+  ajustarOrto(); orbita.update(); pedirRender();
+}
+const DIRS = { iso: new THREE.Vector3(1, .75, 1), planta: new THREE.Vector3(0, 1, 0.0001), frente: new THREE.Vector3(0, .05, 1), lado: new THREE.Vector3(1, .05, 0) };
+document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
+  const v = b.dataset.vista;
+  if (v === 'paralela') { usarCamara(camera === camPersp ? camOrto : camPersp); return; }
+  encuadrar(modelo, DIRS[v].clone().normalize());
+}));
+function usarCamara(c) {
+  camera = c; orbita.object = camPersp; gizmo.camera = c;
+  $('btnParalela').setAttribute('aria-pressed', String(c === camOrto));
+  orbita.enableZoom = true; ajustarOrto(); pedirRender();
+}
+// en paralela, el zoom de la órbita acerca la cámara en perspectiva; recalculamos el ancho ortográfico
+orbita.addEventListener('change', () => { if (camera === camOrto) ajustarOrto(); });
+$('btnEncuadre').addEventListener('click', () => encuadrar(seleccion || modelo));
+
+function recalcularEscena(reencuadrar) {
+  const b = cajaDe(modelo);
+  const vacio = b.isEmpty();
+  $('btnExportar').disabled = vacio;
+  if (vacio) return;
+  const tam = b.getSize(new THREE.Vector3()); const c = b.getCenter(new THREE.Vector3());
+  const r = Math.max(tam.x, tam.y, tam.z, 1);
+  piso.scale.set(r * 4, r * 4, 1); piso.position.set(c.x, b.min.y - 0.002, c.z);
+  sol.position.set(c.x + r * .9, c.y + r * 1.6, c.z + r * .6); sol.target.position.copy(c);
+  const s = sol.shadow.camera; s.left = s.bottom = -r * 1.2; s.right = s.top = r * 1.2; s.near = 0.1; s.far = r * 5; s.updateProjectionMatrix();
+  if (reencuadrar) { ponerRejilla(Math.max(tam.x, tam.z)); encuadrar(modelo, DIRS.iso.clone().normalize()); }
+  if (corteOn) aplicarCorte();
+  pedirRender();
+}
+
+/* ------------------------------------------------------------ árbol */
+const abiertos = new WeakSet();
+function hijosVisibles(o) { return o.children.filter((c) => !c.isLight && !c.isCamera); }
+function pintarArbol() {
+  const ul = $('arbol'); ul.innerHTML = '';
+  const raiz = hijosVisibles(modelo);
+  $('arbolVacio').hidden = raiz.length > 0;
+  const frag = document.createDocumentFragment();
+  for (const o of raiz) frag.appendChild(itemArbol(o, 0));
+  ul.appendChild(frag); marcarArbol();
+}
+const itemPorObj = new WeakMap();
+function itemArbol(o, prof) {
+  const li = document.createElement('li');
+  const fila = document.createElement('div'); fila.className = 'nodo' + (o.visible ? '' : ' oculto');
+  const hijos = hijosVisibles(o);
+  const fl = document.createElement('button'); fl.className = 'flecha' + (abiertos.has(o) ? ' abierta' : ''); fl.setAttribute('aria-label', 'Expandir');
+  if (hijos.length) fl.innerHTML = '<svg class="ic"><use href="#i-flecha"/></svg>'; else fl.style.visibility = 'hidden';
+  const nom = document.createElement('span'); nom.className = 'nom'; nom.textContent = nombreDe(o);
+  const tipo = document.createElement('span'); tipo.className = 'tipo'; tipo.textContent = hijos.length ? hijos.length : '';
+  const ojo = document.createElement('button'); ojo.className = 'ojo'; ojo.title = o.visible ? 'Ocultar' : 'Mostrar';
+  ojo.innerHTML = `<svg class="ic"><use href="#i-${o.visible ? 'ojo' : 'ojo-no'}"/></svg>`;
+  fila.append(fl, nom, tipo, ojo); li.appendChild(fila);
+  itemPorObj.set(o, fila);
+  fila.addEventListener('click', (e) => { if (e.target.closest('.ojo,.flecha')) return; seleccionar(o); });
+  fila.addEventListener('dblclick', () => { seleccionar(o); encuadrar(o); });
+  fl.addEventListener('click', () => { if (abiertos.has(o)) abiertos.delete(o); else abiertos.add(o); pintarArbol(); });
+  ojo.addEventListener('click', () => alternarVisible(o));
+  if (hijos.length && abiertos.has(o)) {
+    const sub = document.createElement('ul');
+    const max = 400;
+    hijos.slice(0, max).forEach((h) => sub.appendChild(itemArbol(h, prof + 1)));
+    if (hijos.length > max) { const m = document.createElement('li'); m.className = 'vaciop'; m.textContent = `… y ${hijos.length - max} más`; sub.appendChild(m); }
+    li.appendChild(sub);
+  }
+  return li;
+}
+function marcarArbol() {
+  document.querySelectorAll('.nodo.sel').forEach((n) => n.classList.remove('sel'));
+  if (!seleccion) return;
+  // abrir ancestros para que se vea
+  let cambio = false;
+  for (let p = seleccion.parent; p && p !== modelo; p = p.parent) if (!abiertos.has(p)) { abiertos.add(p); cambio = true; }
+  if (cambio) { pintarArbol(); return; }
+  const f = itemPorObj.get(seleccion); if (f) { f.classList.add('sel'); f.scrollIntoView({ block: 'nearest' }); }
+}
+function alternarVisible(o) {
+  const v = o.visible;
+  const f = () => { o.visible = !v; }, g = () => { o.visible = v; };
+  f(); registrar({ label: v ? 'ocultar' : 'mostrar', undo: g, redo: f }); refrescar();
+}
+
+/* ------------------------------------------------------------ propiedades */
+function materialesDe(obj) {
+  const set = new Set();
+  obj.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m && set.add(m)); });
+  return [...set];
+}
+function colorHex(m) { return m.color ? '#' + m.color.getHexString() : '#cccccc'; }
+function pintarProps() {
+  const p = $('props'); p.innerHTML = '';
+  const b = cajaDe(modelo);
+  if (!seleccion) {
+    if (b.isEmpty()) { p.innerHTML = '<p class="vaciop">Sin modelo abierto.</p>'; return; }
+    const t = b.getSize(new THREE.Vector3());
+    let tri = 0, obj = 0; modelo.traverse((o) => { if (o.isMesh) { obj++; const g = o.geometry; tri += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+    p.insertAdjacentHTML('beforeend', `<div class="bloque"><h3>Modelo</h3>
+      <p class="dato">Ancho (X) <b>${fmt(t.x)}</b> · Fondo (Y) <b>${fmt(t.z)}</b> · Alto (Z) <b>${fmt(t.y)}</b></p>
+      <p class="dato">${obj.toLocaleString('es-MX')} mallas · ${Math.round(tri).toLocaleString('es-MX')} triángulos</p>
+      <p class="dato">Selecciona un elemento en la vista o en la lista de objetos para editarlo.</p>
+      <div class="botones"><button class="b" id="pBorrarCotas">Borrar cotas</button></div></div>`);
+    p.insertAdjacentHTML('beforeend', `<div class="bloque"><h3>Materiales del modelo</h3><p class="dato">Cambiar un color aquí lo cambia en todo el modelo.</p><ul class="mats" id="pMats"></ul></div>`);
+    llenarMats($('pMats'), materialesDe(modelo));
+    $('pBorrarCotas').onclick = borrarMedidas;
+    return;
+  }
+  const o = seleccion;
+  const t = cajaDe(o).getSize(new THREE.Vector3());
+  const esImport = !!o.userData.importacion;
+  const rotDeg = THREE.MathUtils.radToDeg(o.rotation.y);
+  p.insertAdjacentHTML('beforeend', `<div class="bloque"><h3>Selección</h3>
+    <div class="campo"><span>Nombre</span><input type="text" id="pNombre" value=""></div>
+    <p class="dato">Tamaño: <b>${fmt(t.x)}</b> × <b>${fmt(t.z)}</b> × <b>${fmt(t.y)}</b> (alto)</p>
+    <div class="botones">
+      <button class="b" id="pEncuadrar"><svg class="ic"><use href="#i-encuadre"/></svg>Acercar</button>
+      <button class="b" id="pAislar"><svg class="ic"><use href="#i-ojo"/></svg>Aislar</button>
+      <button class="b" id="pDuplicar"><svg class="ic"><use href="#i-copiar"/></svg>Duplicar</button>
+      <button class="b" id="pSuelo"><svg class="ic"><use href="#i-suelo"/></svg>Al suelo</button>
+      <button class="b peligro" id="pBorrar"><svg class="ic"><use href="#i-borrar"/></svg>Borrar</button>
+      ${o.parent !== modelo ? '<button class="b" id="pPadre">↑ Grupo contenedor</button>' : ''}
+    </div></div>
+  <div class="bloque"><h3>Posición (m)</h3>
+    <div class="tres">
+      <label class="x"><span>X</span><input type="number" step="0.05" id="pPx"></label>
+      <label class="y"><span>Y (fondo)</span><input type="number" step="0.05" id="pPy"></label>
+      <label class="z"><span>Z (alto)</span><input type="number" step="0.05" id="pPz"></label>
+    </div>
+    <div class="campo" style="margin-top:.5rem"><span>Giro en planta</span><input type="number" step="5" id="pRot" value="${n2(rotDeg)}"></div>
+    <h3>Escala</h3>
+    <div class="tres">
+      <label class="x"><span>X</span><input type="number" step="0.05" id="pSx"></label>
+      <label class="y"><span>Y</span><input type="number" step="0.05" id="pSy"></label>
+      <label class="z"><span>Z</span><input type="number" step="0.05" id="pSz"></label>
+    </div></div>
+  ${esImport ? `<div class="bloque"><h3>Archivo importado</h3>
+    <div class="campo"><span>Unidades</span><select id="pUnid">
+      <option value="1">Metros</option><option value="0.01">Centímetros</option><option value="0.001">Milímetros</option>
+      <option value="0.0254">Pulgadas</option><option value="0.3048">Pies</option></select></div>
+    <div class="botones"><button class="b" id="pEje">Girar eje: Z arriba ⇄ Y arriba</button></div>
+    <p class="dato">Úsalo si el modelo aparece acostado o a un tamaño equivocado.</p></div>` : ''}
+  <div class="bloque"><h3>Color</h3>
+    <div class="botones"><input type="color" id="pPintar" value="#c8c3b8" style="width:42px;height:30px;border:1px solid var(--regla);border-radius:5px;padding:0"><button class="b" id="pPintarBtn">Pintar toda la selección</button></div>
+    <div class="campo"><span>Opacidad</span><input type="range" id="pOpac" min="0.1" max="1" step="0.05" value="1"></div>
+    <p class="dato">Materiales en la selección (afecta a todo el modelo):</p>
+    <ul class="mats" id="pMats"></ul></div>`);
+  $('pNombre').value = o.name || '';
+  $('pPx').value = n2(o.position.x); $('pPy').value = n2(-o.position.z); $('pPz').value = n2(o.position.y);
+  $('pSx').value = n2(o.scale.x); $('pSy').value = n2(o.scale.z); $('pSz').value = n2(o.scale.y);
+  llenarMats($('pMats'), materialesDe(o));
+  $('pNombre').onchange = (e) => { const a = o.name, b2 = e.target.value; o.name = b2; registrar({ label: 'renombrar', undo: () => o.name = a, redo: () => o.name = b2 }); pintarArbol(); };
+  const pos = () => cambiarTransform(o, () => o.position.set(+$('pPx').value || 0, +$('pPz').value || 0, -(+$('pPy').value || 0)), 'mover');
+  ['pPx', 'pPy', 'pPz'].forEach((id) => $(id).onchange = pos);
+  $('pRot').onchange = (e) => cambiarTransform(o, () => { o.rotation.y = THREE.MathUtils.degToRad(+e.target.value || 0); }, 'rotar');
+  const esc = () => cambiarTransform(o, () => o.scale.set(+$('pSx').value || 1, +$('pSz').value || 1, +$('pSy').value || 1), 'escalar');
+  ['pSx', 'pSy', 'pSz'].forEach((id) => $(id).onchange = esc);
+  $('pEncuadrar').onclick = () => encuadrar(o);
+  $('pAislar').onclick = () => aislar(o);
+  $('pDuplicar').onclick = () => duplicar(o);
+  $('pBorrar').onclick = () => borrar(o);
+  $('pSuelo').onclick = () => alSuelo(o);
+  if ($('pPadre')) $('pPadre').onclick = () => seleccionar(o.parent);
+  if (esImport) {
+    const sel = $('pUnid'); const u = o.userData.unidad ?? 1;
+    sel.value = [...sel.options].some((op) => +op.value === u) ? String(u) : '1';
+    sel.onchange = () => { const a = o.userData.unidad ?? 1, nb = +sel.value; const f = nb / a; const ant = o.userData.unidad;
+      cambiarTransform(o, () => { o.scale.multiplyScalar(f); o.position.multiplyScalar(f); o.userData.unidad = nb; }, 'unidades');
+      pilaU[pilaU.length - 1].undo = ((u0) => { const und = pilaU[pilaU.length - 1].undo; return () => { und(); o.userData.unidad = u0; }; })(ant);
+      recalcularEscena(true); };
+    $('pEje').onclick = () => { cambiarTransform(o, () => { o.rotateX(o.userData.zArriba ? Math.PI / 2 : -Math.PI / 2); o.userData.zArriba = !o.userData.zArriba; }, 'girar eje'); recalcularEscena(true); };
+  }
+  $('pPintarBtn').onclick = () => pintar(o, $('pPintar').value);
+  $('pOpac').oninput = (e) => opacidad(o, +e.target.value, false);
+  $('pOpac').onchange = (e) => opacidad(o, +e.target.value, true);
+}
+function llenarMats(ul, mats) {
+  if (!mats.length) { ul.innerHTML = '<li class="vaciop">Sin materiales</li>'; return; }
+  for (const m of mats.slice(0, 120)) {
+    const li = document.createElement('li');
+    const c = document.createElement('input'); c.type = 'color'; c.value = colorHex(m);
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = m.name || 'Sin nombre'; n.title = m.name || '';
+    if (m.map) n.textContent += ' (textura)';
+    let antes;
+    c.addEventListener('focus', () => antes = m.color && m.color.clone());
+    c.addEventListener('click', () => antes = m.color && m.color.clone());
+    c.addEventListener('input', () => { if (m.color) { m.color.set(c.value); pedirRender(); } });
+    c.addEventListener('change', () => { if (!m.color || !antes) return; const a = antes.clone(), b = m.color.clone(); registrar({ label: 'color', undo: () => m.color.copy(a), redo: () => m.color.copy(b) }); });
+    li.append(c, n); ul.appendChild(li);
+  }
+}
+function pintar(o, hex) {
+  const cambios = [];
+  const cache = new Map();
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    const nuevo = (mat) => {
+      if (!cache.has(mat)) { const c = mat.clone(); if (c.color) c.color.set(hex); c.map = null; c.name = 'Pintura ' + hex; c.needsUpdate = true; cache.set(mat, c); }
+      return cache.get(mat);
+    };
+    const antes = m.material;
+    const despues = Array.isArray(antes) ? antes.map(nuevo) : nuevo(antes);
+    cambios.push([m, antes, despues]);
+  });
+  const f = () => cambios.forEach(([m, , d]) => m.material = d), g = () => cambios.forEach(([m, a]) => m.material = a);
+  f(); registrar({ label: 'pintar', undo: g, redo: f }); refrescar();
+}
+let opacAntes = null;
+function opacidad(o, v, fin) {
+  const cache = o.userData._opacMats || new Map();
+  if (!opacAntes) { opacAntes = []; o.traverse((m) => { if (m.isMesh) opacAntes.push([m, m.material]); }); }
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    const conv = (mat) => { let c = cache.get(mat.uuid); if (!c) { c = mat.clone(); c.transparent = true; cache.set(mat.uuid, c); cache.set(c.uuid, c); } c.opacity = v; c.transparent = v < 1; c.depthWrite = v >= 1; c.needsUpdate = true; return c; };
+    m.material = Array.isArray(m.material) ? m.material.map(conv) : conv(m.material);
+  });
+  o.userData._opacMats = cache;
+  pedirRender();
+  if (fin) {
+    const antes = opacAntes; opacAntes = null;
+    const despues = []; o.traverse((m) => { if (m.isMesh) despues.push([m, m.material]); });
+    registrar({ label: 'opacidad', undo: () => antes.forEach(([m, x]) => m.material = x), redo: () => despues.forEach(([m, x]) => m.material = x) });
+  }
+}
+function aislar(o) {
+  const ocultos = [];
+  for (let n = o; n && n !== modelo; n = n.parent) for (const h of n.parent.children) if (h !== n && h.visible) ocultos.push(h);
+  if (!ocultos.length) { aviso('Ya está aislado'); return; }
+  const f = () => ocultos.forEach((h) => h.visible = false), g = () => ocultos.forEach((h) => h.visible = true);
+  f(); registrar({ label: 'aislar', undo: g, redo: f }); refrescar(); aviso('Aislado. Usa Deshacer o «Mostrar todo» (H) para regresar.');
+}
+function mostrarTodo() {
+  const ocultos = []; modelo.traverse((h) => { if (!h.visible) ocultos.push(h); });
+  if (!ocultos.length) return;
+  const f = () => ocultos.forEach((h) => h.visible = true), g = () => ocultos.forEach((h) => h.visible = false);
+  f(); registrar({ label: 'mostrar todo', undo: g, redo: f }); refrescar();
+}
+function duplicar(o) {
+  const c = o.clone(true); c.name = (o.name || nombreDe(o)) + ' (copia)';
+  const b = cajaDe(o); const dx = Math.max(.5, b.getSize(new THREE.Vector3()).x * 1.1);
+  // desplazar en X del mundo, convertido al espacio del padre
+  const wp = o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(dx, 0, 0));
+  o.parent.worldToLocal(wp); c.position.copy(wp);
+  const padre = o.parent;
+  const f = () => padre.add(c), g = () => padre.remove(c);
+  f(); registrar({ label: 'duplicar', undo: () => { g(); if (seleccion === c) seleccionar(null); }, redo: f }); seleccionar(c); refrescar();
+}
+function borrar(o) {
+  if (!o || !o.parent) return;
+  const padre = o.parent, i = padre.children.indexOf(o);
+  const f = () => padre.remove(o), g = () => { padre.children.splice(i, 0, o); o.parent = padre; o.dispatchEvent({ type: 'added' }); };
+  f(); registrar({ label: 'borrar', undo: g, redo: f }); seleccionar(null); refrescar();
+}
+function alSuelo(o) {
+  const b = cajaDe(o); if (b.isEmpty()) return;
+  const dy = -b.min.y;
+  cambiarTransform(o, () => { const w = o.getWorldPosition(new THREE.Vector3()); w.y += dy; o.parent.worldToLocal(w); o.position.copy(w); }, 'al suelo');
+}
+
+/* ------------------------------------------------------------ agregar primitivas */
+const matBase = (hex, nom) => new THREE.MeshStandardMaterial({ color: hex, roughness: .85, metalness: 0, name: nom });
+function primitiva(tipo) {
+  let g;
+  if (tipo === 'caja') { g = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), matBase(0xd9d4c7, 'Caja')); g.position.y = .5; g.name = 'Caja'; }
+  if (tipo === 'cilindro') { g = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, 3, 32), matBase(0xcfcfcf, 'Concreto')); g.position.y = 1.5; g.name = 'Columna'; }
+  if (tipo === 'losa') { g = new THREE.Mesh(new THREE.BoxGeometry(5, .15, 5), matBase(0xbdbdb8, 'Concreto')); g.position.y = .075; g.name = 'Losa'; }
+  if (tipo === 'muro') { g = new THREE.Mesh(new THREE.BoxGeometry(4, 2.7, .15), matBase(0xf2efe8, 'Aplanado')); g.position.y = 1.35; g.name = 'Muro'; }
+  if (tipo === 'persona') g = persona();
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  // colocar frente a la cámara, sobre el piso del modelo
+  const b = cajaDe(modelo);
+  const base = b.isEmpty() ? 0 : b.min.y;
+  const p = orbita.target.clone(); p.y = base; g.position.add(p);
+  const f = () => modelo.add(g), u = () => modelo.remove(g);
+  f(); registrar({ label: 'agregar', undo: u, redo: f });
+  $('inicio').hidden = true;
+  pintarArbol(); recalcularEscena(b.isEmpty()); seleccionar(g); ponerModo('mover');
+}
+function persona() {
+  const g = new THREE.Group(); g.name = 'Persona 1.70 m';
+  const m = matBase(0x3F5B7C, 'Silueta');
+  const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(.2, .9, 6, 16), m); cuerpo.position.y = .2 + .45 + .2 - .05; cuerpo.scale.set(1, 1, .6);
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(.11, 20, 16), m); cabeza.position.y = 1.59;
+  g.add(cuerpo, cabeza); return g;
+}
+$('btnAgregar').addEventListener('click', (e) => { e.stopPropagation(); $('menuExportar').hidden = true; $('menuAgregar').hidden = !$('menuAgregar').hidden; });
+$('btnExportar').addEventListener('click', (e) => { e.stopPropagation(); $('menuAgregar').hidden = true; $('menuExportar').hidden = !$('menuExportar').hidden; });
+document.addEventListener('click', () => { $('menuAgregar').hidden = $('menuExportar').hidden = true; });
+document.querySelectorAll('[data-agregar]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.agregar === 'archivo') $('archivoAgregar').click(); else primitiva(b.dataset.agregar);
+}));
+
+/* ------------------------------------------------------------ abrir archivos */
+let nombreArchivo = '';
+const MODELOS = ['glb', 'gltf', 'dae', 'fbx', 'obj', 'stl', 'ply', '3mf'];
+const ext = (n) => (n.split('.').pop() || '').toLowerCase();
+const baseNom = (n) => decodeURIComponent(n.split(/[\\/]/).pop()).toLowerCase();
+
+async function expandirZips(files) {
+  const out = [];
+  for (const f of files) {
+    const e = ext(f.name);
+    if (e === 'zip' || e === 'kmz') {
+      const datos = unzipSync(new Uint8Array(await f.arrayBuffer()));
+      for (const [ruta, bytes] of Object.entries(datos)) {
+        if (ruta.endsWith('/') || ruta.startsWith('__MACOSX')) continue;
+        out.push(new File([bytes], ruta.split('/').pop(), {}));
+        out[out.length - 1].ruta = ruta;
+      }
+    } else out.push(f);
+  }
+  return out;
+}
+async function abrirArchivos(lista, agregar = false) {
+  if (!lista.length) return;
+  cargando(true, 'Abriendo modelo…');
+  try {
+    const files = await expandirZips([...lista]);
+    const urls = new Map();
+    for (const f of files) urls.set(baseNom(f.name), URL.createObjectURL(f));
+    const principal = MODELOS.map((e) => files.find((f) => ext(f.name) === e)).find(Boolean);
+    if (!principal) throw new Error('No encontré un archivo de modelo. Formatos: ' + MODELOS.join(', ').toUpperCase() + (files.some((f) => ext(f.name) === 'skp') ? '. Los .skp hay que exportarlos desde SketchUp (ver ayuda).' : ''));
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier((url) => {
+      if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+      return urls.get(baseNom(url.split('?')[0])) || url;
+    });
+    const url = urls.get(baseNom(principal.name));
+    const obj = await cargar(principal, url, files, urls, manager);
+    const env = new THREE.Group();
+    env.name = principal.name; env.userData.importacion = true; env.userData.unidad = 1;
+    env.add(obj.objeto);
+    if (obj.zArriba) { env.rotation.x = -Math.PI / 2; env.userData.zArriba = true; }
+    env.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = true;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        ms.forEach((m) => { if (m && m.map) m.map.colorSpace = THREE.SRGBColorSpace; if (m && m.side === THREE.FrontSide && obj.dobleCara) m.side = THREE.DoubleSide; });
+      }
+    });
+    if (!agregar) {
+      limpiarTodo();
+      nombreArchivo = principal.name; $('nombreArchivo').textContent = principal.name;
+    }
+    modelo.add(env); abiertos.add(env); if (env.children.length === 1) abiertos.add(env.children[0]);
+    if (agregar) registrar({ label: 'importar', undo: () => modelo.remove(env), redo: () => modelo.add(env) });
+    $('inicio').hidden = true;
+    pintarArbol(); recalcularEscena(true); seleccionar(null);
+    const t = cajaDe(env).getSize(new THREE.Vector3()); const mx = Math.max(t.x, t.y, t.z);
+    if (mx > 400) aviso(`El modelo mide ${Math.round(mx)} m. Si está en cm o mm, selecciónalo en la lista y cambia sus unidades.`, 7000);
+    else if (mx < 0.3) aviso('El modelo es muy pequeño. Si estaba en otras unidades, cámbialas en sus propiedades.', 7000);
+    else aviso('Modelo abierto: ' + principal.name);
+  } catch (err) {
+    console.error(err); aviso('No se pudo abrir: ' + (err.message || err), 7000);
+  } finally { cargando(false); }
+}
+function cargar(file, url, files, urls, manager) {
+  const e = ext(file.name);
+  return new Promise((res, rej) => {
+    const fallo = (er) => rej(er instanceof Error ? er : new Error(String(er?.message || er)));
+    if (e === 'glb' || e === 'gltf') new GLTFLoader(manager).load(url, (g) => res({ objeto: g.scene }), undefined, fallo);
+    else if (e === 'dae') new ColladaLoader(manager).load(url, (c) => res({ objeto: c.scene, dobleCara: true }), undefined, fallo);
+    else if (e === 'fbx') new FBXLoader(manager).load(url, (o) => { o.scale.multiplyScalar(0.01); res({ objeto: o }); }, undefined, fallo);
+    else if (e === '3mf') new ThreeMFLoader(manager).load(url, (o) => res({ objeto: o }), undefined, fallo);
+    else if (e === 'stl' || e === 'ply') {
+      const L = e === 'stl' ? STLLoader : PLYLoader;
+      new L(manager).load(url, (geo) => {
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        const mat = new THREE.MeshStandardMaterial({ color: 0xd4cfc4, roughness: .8, name: 'Material', vertexColors: !!geo.attributes.color });
+        const m = new THREE.Mesh(geo, mat); m.name = file.name.replace(/\.[^.]+$/, '');
+        res({ objeto: m, zArriba: true });
+      }, undefined, fallo);
+    } else if (e === 'obj') {
+      const mtl = files.find((f) => ext(f.name) === 'mtl');
+      const fin = async (mats) => {
+        const txt = await file.slice(0, 200).text();
+        const zArriba = /eje Z arriba/.test(txt);
+        const L = new OBJLoader(manager); if (mats) L.setMaterials(mats);
+        L.load(url, (o) => res({ objeto: o, dobleCara: true, zArriba }), undefined, fallo);
+      };
+      if (mtl) new MTLLoader(manager).load(urls.get(baseNom(mtl.name)), (m) => { m.preload(); fin(m); }, undefined, () => fin(null));
+      else fin(null);
+    } else rej(new Error('Formato no soportado'));
+  });
+}
+function limpiarTodo() {
+  seleccionar(null); borrarMedidas();
+  for (const c of [...modelo.children]) modelo.remove(c);
+  pilaU.length = pilaR.length = 0; estadoUndo();
+}
+$('btnAbrir').addEventListener('click', () => $('archivo').click());
+$('btnAbrir2').addEventListener('click', () => $('archivo').click());
+$('archivo').addEventListener('change', (e) => { abrirArchivos(e.target.files); e.target.value = ''; });
+$('archivoAgregar').addEventListener('change', (e) => { abrirArchivos(e.target.files, true); e.target.value = ''; });
+let arrastre = 0;
+document.addEventListener('dragenter', (e) => { e.preventDefault(); arrastre++; $('soltar').hidden = false; });
+document.addEventListener('dragleave', () => { if (--arrastre <= 0) { arrastre = 0; $('soltar').hidden = true; } });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { e.preventDefault(); arrastre = 0; $('soltar').hidden = true; abrirArchivos(e.dataTransfer.files, modelo.children.length > 0 && e.shiftKey); });
+
+/* ------------------------------------------------------------ ejemplo */
+function ejemplo() {
+  limpiarTodo();
+  const raiz = new THREE.Group(); raiz.name = 'Estación de carga (ejemplo)'; raiz.userData.importacion = true; raiz.userData.unidad = 1;
+  const M = {
+    concreto: matBase(0xbcbab3, 'Concreto'), asfalto: matBase(0x4a4d52, 'Asfalto'), blanco: matBase(0xf4f4f0, 'Lámina blanca'),
+    acero: new THREE.MeshStandardMaterial({ color: 0x9aa3ab, metalness: .7, roughness: .35, name: 'Acero' }),
+    verde: matBase(0x2E9C5A, 'Verde'), raya: matBase(0xffffff, 'Pintura tráfico'), pantalla: new THREE.MeshStandardMaterial({ color: 0x0f1c2e, emissive: 0x1d6fb8, emissiveIntensity: .5, name: 'Pantalla' }),
+    vidrio: new THREE.MeshPhysicalMaterial({ color: 0xbfd8e6, roughness: .05, transmission: 0, transparent: true, opacity: .45, name: 'Vidrio' }),
+    solar: new THREE.MeshStandardMaterial({ color: 0x1b2a44, metalness: .4, roughness: .3, name: 'Panel solar' }),
+  };
+  const caja = (n, w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.name = n; m.position.set(x, y + h / 2, z); return m; };
+  const g = (n, ...h) => { const x = new THREE.Group(); x.name = n; x.add(...h); return x; };
+  const terreno = g('Terreno', caja('Pavimento', 40, .05, 28, M.asfalto, 0, -.05, 0), caja('Banqueta', 40, .15, 3, M.concreto, 0, -.05, 15.5));
+  const cubierta = new THREE.Group(); cubierta.name = 'Cubierta';
+  for (const x of [-9, 9]) for (const z of [-3, 3]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, 5.5, 24), M.acero); c.name = 'Columna'; c.position.set(x, 2.75, z); cubierta.add(c); }
+  cubierta.add(caja('Losa de cubierta', 22, .45, 10, M.blanco, 0, 5.5, 0));
+  const paneles = new THREE.Group(); paneles.name = 'Paneles solares';
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 4; j++) paneles.add(caja('Panel', 1.9, .05, 2.1, M.solar, -9.45 + i * 2.1, 5.97, -3.45 + j * 2.3));
+  cubierta.add(paneles, caja('Franja verde', 22.1, .12, 10.1, M.verde, 0, 5.45, 0));
+  const cargadores = new THREE.Group(); cargadores.name = 'Cargadores';
+  for (let i = 0; i < 4; i++) {
+    const x = -7.5 + i * 5;
+    const c = g('Cargador ' + (i + 1), caja('Base', 1, .2, .8, M.concreto, 0, 0, 0), caja('Gabinete', .6, 1.8, .4, M.blanco, 0, .2, 0), caja('Pantalla', .4, .3, .02, M.pantalla, 0, 1.4, .21), caja('Franja', .62, .12, .42, M.verde, 0, 1.75, 0));
+    c.position.set(x, 0, 0); cargadores.add(c);
+  }
+  const cajones = new THREE.Group(); cajones.name = 'Cajones de estacionamiento';
+  for (let i = 0; i < 9; i++) { const x = -10 + i * 2.5; cajones.add(caja('Raya', .12, .01, 5, M.raya, x, 0, 3.6), caja('Raya', .12, .01, 5, M.raya, x, 0, -3.6)); }
+  const tienda = g('Tienda de conveniencia', caja('Muros', 10, 3.6, 6, M.blanco, 0, 0, 0), caja('Cristal', 8, 2.6, .05, M.vidrio, 0, .3, 3.03), caja('Faldón', 10.4, .5, 6.4, M.verde, 0, 3.6, 0));
+  tienda.position.set(0, 0, -11);
+  raiz.add(terreno, cubierta, cargadores, cajones, tienda, (() => { const p = persona(); p.position.set(-2, 0, 2); return p; })());
+  raiz.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  modelo.add(raiz); abiertos.add(raiz);
+  nombreArchivo = 'estacion-de-carga-ejemplo.glb'; $('nombreArchivo').textContent = 'Ejemplo: estación de carga eléctrica';
+  $('inicio').hidden = true;
+  pintarArbol(); recalcularEscena(true); seleccionar(null);
+}
+$('btnEjemplo').addEventListener('click', ejemplo);
+
+/* ------------------------------------------------------------ exportar */
+function exportar(tipo) {
+  if (tipo === 'png') {
+    const vis = [cajaSel.visible, gizmo.visible]; cajaSel.visible = false; gizmo.visible = false;
+    renderer.render(scene, camera);
+    renderer.domElement.toBlob((b) => { descargar(b, base() + '.png'); cajaSel.visible = vis[0]; gizmo.visible = vis[1]; pedirRender(); });
+    return;
+  }
+  cargando(true, 'Exportando…');
+  setTimeout(() => {
+    try {
+      if (tipo === 'glb') {
+        new GLTFExporter().parse(modelo, (r) => { descargar(new Blob([r], { type: 'model/gltf-binary' }), base() + '.glb'); cargando(false); },
+          (er) => { cargando(false); aviso('Error al exportar: ' + er.message); }, { binary: true, onlyVisible: true });
+        return;
+      }
+      // OBJ y STL: eje Z arriba (convención de SketchUp)
+      const tmp = new THREE.Group(); tmp.rotation.x = Math.PI / 2;
+      scene.remove(modelo); tmp.add(modelo); tmp.updateMatrixWorld(true);
+      try {
+        if (tipo === 'obj') descargar(new Blob(['# Exportado por el Visor 3D de ADCO · eje Z arriba · metros\n' + new OBJExporter().parse(tmp)], { type: 'text/plain' }), base() + '.obj');
+        if (tipo === 'stl') descargar(new Blob([new STLExporter().parse(tmp, { binary: true })], { type: 'model/stl' }), base() + '.stl');
+      } finally { tmp.remove(modelo); scene.add(modelo); modelo.updateMatrixWorld(true); }
+      cargando(false);
+    } catch (er) { cargando(false); console.error(er); aviso('Error al exportar: ' + er.message); }
+  }, 30);
+}
+document.querySelectorAll('[data-exportar]').forEach((b) => b.addEventListener('click', () => exportar(b.dataset.exportar)));
+
+/* ------------------------------------------------------------ teclado y paneles */
+$('btnUndo').addEventListener('click', deshacer);
+$('btnRedo').addEventListener('click', rehacer);
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input,select,textarea')) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? rehacer() : deshacer(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); rehacer(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'd') { e.preventDefault(); if (seleccion) duplicar(seleccion); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === 'q' || k === ' ') ponerModo('seleccionar');
+  else if (k === 'w' || k === 'g') ponerModo('mover');
+  else if (k === 'e') ponerModo('rotar');
+  else if (k === 'r') ponerModo('escalar');
+  else if (k === 'm') ponerModo('medir');
+  else if (k === 'f') encuadrar(seleccion || modelo);
+  else if (k === 's') $('btnCorte').click();
+  else if (k === 'h') mostrarTodo();
+  else if (k === 'delete' || k === 'backspace') { if (seleccion) borrar(seleccion); }
+  else if (k === 'escape') { if (modo === 'medir') { if (medidaA) limpiarMedidaEnCurso(); else borrarMedidas(); } else if (seleccion && seleccion.parent !== modelo && niveles(seleccion).length) seleccionar(seleccion.parent === modelo ? null : seleccion.parent); else seleccionar(null); }
+  else return;
+  e.preventDefault();
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Shift') { gizmo.setTranslationSnap(0.1); gizmo.setRotationSnap(THREE.MathUtils.degToRad(15)); gizmo.setScaleSnap(0.1); } });
+window.addEventListener('keyup', (e) => { if (e.key === 'Shift') { gizmo.setTranslationSnap(null); gizmo.setRotationSnap(null); gizmo.setScaleSnap(null); } });
+$('btnArbol').addEventListener('click', () => { $('panelProps').classList.remove('abierto'); $('panelArbol').classList.toggle('abierto'); });
+$('btnProps').addEventListener('click', () => { $('panelArbol').classList.remove('abierto'); $('panelProps').classList.toggle('abierto'); });
+document.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', () => $(b.dataset.cerrar).classList.remove('abierto')));
+
+pintarProps(); tamano(); bucle();
+window.visor = { THREE, scene, camera: () => camera, modelo, abrirArchivos, ejemplo, seleccionar, exportar };
+</script>
+</body>
+</html>
