@@ -14,7 +14,12 @@ const DEFAULT_SETTINGS = {
     'ppt', 'pptx', 'kmz', 'kml', 'xml', 'zip', 'rar'
   ],
   // A partir de este tamaño un archivo se considera pesado.
-  umbralMB: 5
+  umbralMB: 5,
+  // Si el nombre del chat (o el nombre de perfil) contiene alguna, el rubro es FERRETERÍA.
+  palabrasFerreteria: [
+    'ferreter', 'tlapaler', 'materiales', 'acero', 'herraje', 'tornill', 'plomer',
+    'pintura', 'maderer', 'vidrier', 'aluminio', 'construrama', 'home depot', 'truper'
+  ]
 };
 
 async function getAll() {
@@ -36,6 +41,11 @@ function categoriaPorNombre(nombre, ajustes) {
   return ajustes.palabrasTrabajo.some(p => p && n.includes(normalizar(p))) ? 'trabajo' : 'sin clasificar';
 }
 
+function rubroPorNombre(texto, ajustes) {
+  const n = normalizar(texto);
+  return (ajustes.palabrasFerreteria || []).some(p => p && n.includes(normalizar(p))) ? 'ferreteria' : '';
+}
+
 function pareceTelefono(s) {
   return /^\+?[\d\s\-()]{8,}$/.test((s || '').trim());
 }
@@ -51,6 +61,12 @@ function upsertContacto(contactos, nombre, ajustes, cambios = {}) {
       telefono: pareceTelefono(nombre) ? nombre.replace(/[^\d+]/g, '') : '',
       categoria: categoriaPorNombre(nombre, ajustes),
       categoriaManual: false,
+      rubro: rubroPorNombre(nombre, ajustes),
+      rubroManual: false,
+      // En WhatsApp Web un chat cuyo título es un número = contacto NO guardado en tu celular
+      guardado: !pareceTelefono(nombre),
+      nombrePerfil: '',     // el "~ Nombre" que la persona puso en su WhatsApp
+      nombreGuardar: '',    // cómo lo quieres guardar en tus contactos
       notas: '',
       primerRegistro: ahora,
       ultimoEnvio: null,
@@ -60,6 +76,10 @@ function upsertContacto(contactos, nombre, ajustes, cambios = {}) {
     };
   }
   Object.assign(c, cambios);
+  // datos que pueden llegar después (nombre de perfil) mejoran la clasificación automática
+  if (!c.rubroManual && !c.rubro) c.rubro = rubroPorNombre(c.nombre + ' ' + (c.nombrePerfil || ''), ajustes);
+  if (c.rubro === 'ferreteria' && !c.categoriaManual) c.categoria = 'trabajo';
+  if (!c.nombreGuardar && c.nombrePerfil) c.nombreGuardar = c.nombrePerfil;
   return c;
 }
 
@@ -70,12 +90,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     if (msg.type === 'chatActual') {
       await chrome.storage.local.set({ chatActual: { nombre: msg.nombre, ts: Date.now() } });
+      // Si es un número sin guardar o una ferretería, lo registramos aunque no le hayas escrito
+      const esNoGuardado = pareceTelefono(msg.nombre);
+      const esFerre = rubroPorNombre(msg.nombre + ' ' + (msg.perfil || ''), data.ajustes) === 'ferreteria';
+      if (esNoGuardado || esFerre || data.contactos[msg.nombre]) {
+        upsertContacto(data.contactos, msg.nombre, data.ajustes, msg.perfil ? { nombrePerfil: msg.perfil } : {});
+        await chrome.storage.local.set({ contactos: data.contactos });
+      }
       sendResponse({ ok: true });
       return;
     }
 
     if (msg.type === 'enviado') {
-      const c = upsertContacto(data.contactos, msg.nombre, data.ajustes);
+      const c = upsertContacto(data.contactos, msg.nombre, data.ajustes, msg.perfil ? { nombrePerfil: msg.perfil } : {});
       if (c) {
         c.enviados = (c.enviados || 0) + 1;
         c.ultimoEnvio = new Date().toISOString();
@@ -92,16 +119,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const hoy = new Date().toISOString();
       for (const ch of msg.chats || []) {
         const existia = !!data.contactos[ch.nombre];
-        // Solo registramos chats donde el último mensaje es tuyo (palomitas),
-        // o los que ya existían (para actualizar la fecha de escaneo).
-        if (!existia && !ch.ultimoMio && !msg.incluirTodos) continue;
-        const c = upsertContacto(data.contactos, ch.nombre, data.ajustes, { vistoEnEscaneo: hoy });
+        // Registramos: chats donde el último mensaje es tuyo (palomitas), números NO guardados,
+        // ferreterías, y los que ya existían (para actualizar la fecha de escaneo).
+        const especial = (!ch.esGrupo && pareceTelefono(ch.nombre)) ||
+          rubroPorNombre(ch.nombre, data.ajustes) === 'ferreteria';
+        if (!existia && !ch.ultimoMio && !especial && !msg.incluirTodos) continue;
+        const c = upsertContacto(data.contactos, ch.nombre, data.ajustes,
+          { vistoEnEscaneo: hoy, ...(ch.perfil ? { nombrePerfil: ch.perfil } : {}) });
         if (ch.ultimoMio) c.leTeEscribiste = true;
         if (ch.esGrupo) c.esGrupo = true;
         if (!existia) nuevos++;
       }
       await chrome.storage.local.set({ contactos: data.contactos });
-      sendResponse({ ok: true, nuevos, total: Object.keys(data.contactos).length });
+      const lista = Object.values(data.contactos);
+      sendResponse({
+        ok: true, nuevos, total: lista.length,
+        noGuardados: lista.filter(c => !c.esGrupo && c.guardado === false).length,
+        ferreterias: lista.filter(c => c.rubro === 'ferreteria').length
+      });
       return;
     }
 
@@ -198,7 +233,9 @@ chrome.downloads.onChanged.addListener(async delta => {
 async function reclasificarDescargas() {
   const data = await getAll();
   for (const c of Object.values(data.contactos)) {
-    if (!c.categoriaManual) c.categoria = categoriaPorNombre(c.nombre, data.ajustes);
+    if (!c.rubroManual) c.rubro = rubroPorNombre(c.nombre + ' ' + (c.nombrePerfil || ''), data.ajustes);
+    if (!c.categoriaManual) c.categoria = c.rubro === 'ferreteria' ? 'trabajo' : categoriaPorNombre(c.nombre, data.ajustes);
+    if (c.guardado === undefined) c.guardado = !pareceTelefono(c.nombre);
   }
   await chrome.storage.local.set({ contactos: data.contactos });
   const ids = Object.keys(data.descargas).map(Number);
@@ -234,6 +271,8 @@ async function importarDescargasPrevias() {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
+  // completa ajustes nuevos (p. ej. palabras de ferretería) sin pisar lo que ya personalizaste
   const { ajustes } = await chrome.storage.local.get('ajustes');
-  if (!ajustes) await chrome.storage.local.set({ ajustes: DEFAULT_SETTINGS });
+  await chrome.storage.local.set({ ajustes: { ...DEFAULT_SETTINGS, ...(ajustes || {}) } });
+  await reclasificarDescargas();
 });

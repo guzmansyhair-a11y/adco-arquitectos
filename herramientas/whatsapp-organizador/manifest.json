@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Organizador de WhatsApp – ADCO",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Registra los contactos a los que les escribes en WhatsApp Web, los clasifica (trabajo/personal) y borra la multimedia pesada que no es de trabajo.",
   "permissions": ["storage", "downloads", "unlimitedStorage"],
   "host_permissions": ["https://web.whatsapp.com/*"],

@@ -62,17 +62,38 @@ function pintarContactos() {
   const q = normalizar($('buscar').value);
   const cat = $('filtroCat').value;
   const lista = Object.values(estado.contactos)
-    .filter(c => !cat || c.categoria === cat)
-    .filter(c => !q || normalizar(c.nombre + ' ' + c.telefono + ' ' + c.notas).includes(q))
+    .filter(c => !cat ||
+      (cat === 'noGuardados' ? esNoGuardado(c) :
+       cat === 'ferreteria' ? c.rubro === 'ferreteria' :
+       cat === 'paraGuardar' ? paraGuardar(c) : c.categoria === cat))
+    .filter(c => !q || normalizar([c.nombre, c.telefono, c.notas, c.nombrePerfil, c.nombreGuardar].join(' ')).includes(q))
     .sort((a, b) => (b.ultimoEnvio || b.primerRegistro || '').localeCompare(a.ultimoEnvio || a.primerRegistro || ''));
 
   const tbody = $('tablaContactos');
   tbody.replaceChildren(...lista.map(c => el('tr', {},
-    el('td', {}, c.nombre, c.esGrupo ? el('span', { class: 'motivo' }, 'grupo') : null),
+    el('td', {}, c.nombre,
+      esNoGuardado(c) ? el('span', { class: 'etq no', style: 'margin-left:6px' }, 'sin guardar') : null,
+      c.exportado ? el('span', { class: 'etq trabajo', style: 'margin-left:6px', title: 'Exportado ' + fecha(c.exportado) }, 'exportado') : null,
+      c.nombrePerfil ? el('span', { class: 'motivo' }, '~ ' + c.nombrePerfil) : null,
+      c.esGrupo ? el('span', { class: 'motivo' }, 'grupo') : null),
+    el('td', {}, el('input', {
+      class: 'nota-in', value: c.nombreGuardar || '', placeholder: esNoGuardado(c) ? 'Ej. Ferretería López' : '',
+      onchange: e => modificarContacto(c.nombre, { nombreGuardar: e.target.value.trim() })
+    })),
     el('td', {}, el('input', {
       class: 'nota-in', value: c.telefono || '', placeholder: '+52…',
       onchange: e => modificarContacto(c.nombre, { telefono: e.target.value.trim() })
     })),
+    el('td', {}, (() => {
+      const s = el('select', {
+        onchange: e => modificarContacto(c.nombre, {
+          rubro: e.target.value, rubroManual: true,
+          ...(e.target.value === 'ferreteria' && !c.categoriaManual ? { categoria: 'trabajo' } : {})
+        })
+      }, ...Object.entries(RUBROS).map(([v, t]) => el('option', { value: v }, t)));
+      s.value = c.rubro || '';
+      return s;
+    })()),
     el('td', {}, (() => {
       const s = el('select', { onchange: e => modificarContacto(c.nombre, { categoria: e.target.value, categoriaManual: true }) },
         ...['trabajo', 'personal', 'sin clasificar'].map(v => el('option', { value: v }, v[0].toUpperCase() + v.slice(1))));
@@ -99,8 +120,20 @@ function pintarContactos() {
   const todos = Object.values(estado.contactos);
   const cuenta = k => todos.filter(c => c.categoria === k).length;
   $('resumenContactos').textContent =
-    `${todos.length} registrados · ${cuenta('trabajo')} trabajo · ${cuenta('personal')} personal · ${cuenta('sin clasificar')} sin clasificar`;
+    `${todos.length} registrados · ${cuenta('trabajo')} trabajo · ${cuenta('personal')} personal · ` +
+    `${todos.filter(c => c.rubro === 'ferreteria').length} ferreterías · ${todos.filter(esNoGuardado).length} sin guardar`;
   $('vacioContactos').style.display = lista.length ? 'none' : '';
+}
+
+const RUBROS = { '': '—', ferreteria: 'Ferretería', proveedor: 'Proveedor', cliente: 'Cliente',
+  obra: 'Obra / personal de obra', despacho: 'Despacho / oficina', familia: 'Familia / amigos', otro: 'Otro' };
+const esNoGuardado = c => !c.esGrupo && c.guardado === false;
+const paraGuardar = c => !c.esGrupo && (esNoGuardado(c) || c.rubro === 'ferreteria');
+function nombreParaGuardar(c) {
+  if (c.nombreGuardar) return c.nombreGuardar;
+  if (!esNoGuardado(c)) return c.nombre;
+  if (c.nombrePerfil) return c.nombrePerfil;
+  return (c.rubro === 'ferreteria' ? 'Ferretería ' : 'WhatsApp ') + (c.telefono || c.nombre);
 }
 
 $('buscar').addEventListener('input', pintarContactos);
@@ -118,7 +151,7 @@ $('btnEscanear').addEventListener('click', async () => {
   try {
     const r = await chrome.tabs.sendMessage(tabs[0].id, { type: 'escanear', incluirTodos: $('incluirTodos').checked });
     alert(r.ok
-      ? `Escaneo terminado.\n\nChats leídos: ${r.leidos}\nCon último mensaje tuyo: ${r.conMensajeTuyo}\nNuevos registrados: ${r.nuevos}\nTotal en la lista: ${r.total}`
+      ? `Escaneo terminado.\n\nChats leídos: ${r.leidos}\nCon último mensaje tuyo: ${r.conMensajeTuyo}\nNuevos registrados: ${r.nuevos}\nTotal en la lista: ${r.total}\n\nSin guardar en tu celular: ${r.noGuardados}\nFerreterías: ${r.ferreterias}`
       : r.error);
   } catch (e) {
     alert('No pude comunicarme con WhatsApp Web. Recarga esa pestaña (F5) y vuelve a intentarlo.');
@@ -131,20 +164,57 @@ $('expGoogle').addEventListener('click', () => {
   const filas = [['Name', 'Phone 1 - Type', 'Phone 1 - Value', 'Group Membership', 'Notes']];
   for (const c of Object.values(estado.contactos)) {
     if (c.esGrupo) continue;
-    const grupo = c.categoria === 'trabajo' ? 'WhatsApp Trabajo' : c.categoria === 'personal' ? 'WhatsApp Personal' : 'WhatsApp';
-    filas.push([c.nombre, c.telefono ? 'Mobile' : '', c.telefono || '', grupo + ' ::: * myContacts', c.notas || '']);
+    const grupos = [c.categoria === 'trabajo' ? 'WhatsApp Trabajo' : c.categoria === 'personal' ? 'WhatsApp Personal' : 'WhatsApp'];
+    if (c.rubro) grupos.push(RUBROS[c.rubro] === 'Ferretería' ? 'Ferreterías' : RUBROS[c.rubro]);
+    if (esNoGuardado(c)) grupos.push('Nuevos de WhatsApp');
+    filas.push([nombreParaGuardar(c), c.telefono ? 'Mobile' : '', c.telefono || '', grupos.join(' ::: ') + ' ::: * myContacts', c.notas || '']);
   }
   descargar(`contactos-whatsapp-google-${hoy()}.csv`, filas.map(f => f.map(csvCampo).join(',')).join('\n'), 'text/csv');
 });
 
 $('expExcel').addEventListener('click', () => {
-  const filas = [['Nombre', 'Teléfono', 'Categoría', 'Grupo', 'Mensajes que envié', 'Último envío', 'Primer registro', 'Notas']];
+  const filas = [['Nombre en WhatsApp', 'Nombre para guardar', 'Teléfono', 'Rubro', 'Categoría', 'Guardado en celular', 'Grupo', 'Mensajes que envié', 'Último envío', 'Primer registro', 'Notas']];
   for (const c of Object.values(estado.contactos)) {
-    filas.push([c.nombre, c.telefono, c.categoria, c.esGrupo ? 'sí' : 'no', c.enviados || 0,
+    filas.push([c.nombre, nombreParaGuardar(c), c.telefono, RUBROS[c.rubro || ''], c.categoria, esNoGuardado(c) ? 'no' : 'sí', c.esGrupo ? 'sí' : 'no', c.enviados || 0,
       c.ultimoEnvio ? fecha(c.ultimoEnvio) : '', fecha(c.primerRegistro), c.notas]);
   }
   // BOM + punto y coma para que Excel en español lo abra con columnas correctas
   descargar(`contactos-whatsapp-${hoy()}.csv`, '﻿' + filas.map(f => f.map(csvCampo).join(';')).join('\r\n'), 'text/csv');
+});
+
+// Tarjetas de contacto (.vcf): se abren en el celular o en contacts.google.com y quedan GUARDADOS
+$('expVcf').addEventListener('click', async () => {
+  const candidatos = Object.values(estado.contactos).filter(paraGuardar);
+  const conTel = candidatos.filter(c => (c.telefono || '').replace(/\D/g, '').length >= 8);
+  const sinTel = candidatos.length - conTel.length;
+  if (!conTel.length) {
+    alert('No hay ferreterías ni contactos sin guardar con número de teléfono.\n\n' +
+      'Escanea WhatsApp Web primero, o escribe el teléfono de las ferreterías en la columna «Teléfono».');
+    return;
+  }
+  const esc = t => (t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const vcf = conTel.map(c => {
+    const nombre = nombreParaGuardar(c);
+    const cats = ['WhatsApp'];
+    if (c.rubro) cats.push(c.rubro === 'ferreteria' ? 'Ferreterías' : RUBROS[c.rubro]);
+    return ['BEGIN:VCARD', 'VERSION:3.0',
+      `N:;${esc(nombre)};;;`, `FN:${esc(nombre)}`,
+      c.rubro === 'ferreteria' ? 'ORG:Ferretería' : null,
+      `TEL;TYPE=CELL:${c.telefono.replace(/[^\d+]/g, '')}`,
+      `CATEGORIES:${cats.map(esc).join(',')}`,
+      c.notas ? `NOTE:${esc(c.notas)}` : null,
+      'END:VCARD'].filter(Boolean).join('\r\n');
+  }).join('\r\n');
+  descargar(`guardar-contactos-${hoy()}.vcf`, vcf, 'text/vcard;charset=utf-8');
+
+  const { contactos = {} } = await chrome.storage.local.get('contactos');
+  const ahora = new Date().toISOString();
+  conTel.forEach(c => { if (contactos[c.nombre]) contactos[c.nombre].exportado = ahora; });
+  await chrome.storage.local.set({ contactos });
+  alert(`Listo: ${conTel.length} contactos en el archivo .vcf.` +
+    (sinTel ? `\n${sinTel} se quedaron fuera porque no tienen teléfono (escríbelo en la tabla y vuelve a exportar).` : '') +
+    '\n\nPara guardarlos: mándate el archivo por WhatsApp o correo y ábrelo en tu celular, ' +
+    'o impórtalo en contacts.google.com → Importar.');
 });
 
 $('expJson').addEventListener('click', async () => {
@@ -286,9 +356,10 @@ $('btnBorrar').addEventListener('click', async () => {
 
 // ---------- AJUSTES ----------
 function pintarAjustes() {
-  if ([ 'aPalabras', 'aExt', 'aUmbral' ].includes(document.activeElement?.id)) return;
+  if ([ 'aPalabras', 'aExt', 'aFerre', 'aUmbral' ].includes(document.activeElement?.id)) return;
   $('aPalabras').value = estado.ajustes.palabrasTrabajo.join('\n');
   $('aExt').value = estado.ajustes.extensionesTrabajo.join('\n');
+  $('aFerre').value = (estado.ajustes.palabrasFerreteria || []).join('\n');
   $('aUmbral').value = estado.ajustes.umbralMB;
 }
 
@@ -297,6 +368,7 @@ $('btnGuardarAjustes').addEventListener('click', async () => {
   const ajustes = {
     palabrasTrabajo: lineas('aPalabras').map(s => s.toLowerCase()),
     extensionesTrabajo: lineas('aExt').map(s => s.toLowerCase().replace(/^\./, '')),
+    palabrasFerreteria: lineas('aFerre').map(s => s.toLowerCase()),
     umbralMB: Math.max(0, parseFloat($('aUmbral').value) || 0)
   };
   await chrome.storage.local.set({ ajustes });

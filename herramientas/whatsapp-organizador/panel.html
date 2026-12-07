@@ -25,11 +25,15 @@
         <option value="trabajo">Trabajo</option>
         <option value="personal">Personal</option>
         <option value="sin clasificar">Sin clasificar</option>
+        <option value="ferreteria">🔩 Ferreterías</option>
+        <option value="noGuardados">📵 Sin guardar en mi celular</option>
+        <option value="paraGuardar">📇 Por guardar (ferreterías + sin guardar)</option>
       </select>
       <label class="chk"><input type="checkbox" id="incluirTodos"> Incluir chats donde no he escrito</label>
       <button id="btnEscanear">🔄 Escanear WhatsApp Web</button>
     </div>
     <div class="barra">
+      <button id="expVcf">📇 Guardar ferreterías y no guardados (.vcf)</button>
       <button id="expGoogle" class="sec">⬇ CSV para Google Contactos</button>
       <button id="expExcel" class="sec">⬇ CSV para Excel</button>
       <button id="expJson" class="sec">💾 Respaldo</button>
@@ -38,7 +42,7 @@
     </div>
     <table>
       <thead><tr>
-        <th>Nombre</th><th>Teléfono</th><th>Categoría</th><th>Mis envíos</th><th>Último envío</th><th>Notas</th><th></th>
+        <th>Nombre en WhatsApp</th><th>Guardar como</th><th>Teléfono</th><th>Rubro</th><th>Categoría</th><th>Mis envíos</th><th>Último envío</th><th>Notas</th><th></th>
       </tr></thead>
       <tbody id="tablaContactos"></tbody>
     </table>
@@ -83,6 +87,8 @@
   <section id="tab-ajustes" class="tab">
     <label>Palabras que identifican un chat de <b>trabajo</b> (una por línea)
       <textarea id="aPalabras" rows="10"></textarea></label>
+    <label>Palabras que identifican una <b>ferretería</b> o tienda de materiales (una por línea)
+      <textarea id="aFerre" rows="6"></textarea></label>
     <label>Extensiones de archivo que <b>siempre</b> se protegen como trabajo (una por línea)
       <textarea id="aExt" rows="6"></textarea></label>
     <label>Tamaño mínimo para considerar un archivo «pesado» (MB)

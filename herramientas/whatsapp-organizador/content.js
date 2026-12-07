@@ -17,12 +17,23 @@
     return t || null;
   }
 
-  let ultimoChat = null;
+  // Nombre de perfil ("~ Juan Pérez") que WhatsApp muestra junto a números no guardados
+  function nombrePerfil(contenedor) {
+    if (!contenedor) return '';
+    for (const s of contenedor.querySelectorAll('span')) {
+      const t = (s.textContent || '').trim();
+      if (/^~\s?\S/.test(t) && t.length < 60 && s.children.length === 0) return t.replace(/^~\s?/, '').trim();
+    }
+    return '';
+  }
+
+  let ultimoChat = null, ultimoPerfil = '';
   setInterval(() => {
     const n = nombreChatAbierto();
-    if (n && n !== ultimoChat) {
-      ultimoChat = n;
-      enviar({ type: 'chatActual', nombre: n });
+    const perfil = nombrePerfil(document.querySelector('#main header'));
+    if (n && (n !== ultimoChat || perfil !== ultimoPerfil)) {
+      ultimoChat = n; ultimoPerfil = perfil;
+      enviar({ type: 'chatActual', nombre: n, perfil });
     }
   }, 1000);
 
@@ -34,7 +45,7 @@
     const ahora = Date.now();
     if (ahora - ultimoRegistro < 800) return; // evita doble conteo Enter + clic
     ultimoRegistro = ahora;
-    enviar({ type: 'enviado', nombre: n });
+    enviar({ type: 'enviado', nombre: n, perfil: nombrePerfil(document.querySelector('#main header')) });
     mostrarAviso('Registrado: ' + n);
   }
 
@@ -72,7 +83,7 @@
       if (!nombre || mapa.has(nombre)) return;
       const ultimoMio = !!f.querySelector('[data-icon*="check"], [data-icon*="dblcheck"]');
       const esGrupo = !!f.querySelector('[data-icon="default-group"], [data-icon*="group"]');
-      mapa.set(nombre, { nombre, ultimoMio, esGrupo });
+      mapa.set(nombre, { nombre, ultimoMio, esGrupo, perfil: nombrePerfil(f) });
     });
   }
 

@@ -20,6 +20,10 @@ Funciona sobre **WhatsApp Web** en Chrome. Hace tres cosas:
 - **Primer arranque:** clic en el icono → *Escanear chats de WhatsApp Web*. Recorre tu lista y registra los chats donde el último mensaje es tuyo (palomitas ✓✓). Marca *Incluir chats donde no he escrito* en el panel si quieres registrar todos.
 - **Día a día:** no hay que hacer nada: cada envío aparece en pantalla como "📒 Registrado: …".
 - **Panel → Contactos:** ajusta la categoría, el teléfono y notas (obra, empresa, puesto). Botón *CSV para Google Contactos* → en contacts.google.com → Importar. Quedan en las etiquetas "WhatsApp Trabajo" / "WhatsApp Personal".
+- **Ferreterías y números sin guardar (v1.1):** el escaneo registra siempre, aunque no les hayas escrito:
+  - los chats que aparecen como **número** (no los tienes guardados en el celular), con su nombre de perfil "~ Nombre" si WhatsApp lo muestra;
+  - las **ferreterías**, tlapalerías y tiendas de materiales (por palabras como "ferretería", "tlapalería", "materiales", "herrajes", "Truper"; se editan en Ajustes). Quedan con rubro *Ferretería* y como *Trabajo*.
+  - En el filtro elige **📇 Por guardar**, revisa la columna *Guardar como* (ej. "Ferretería López") y pulsa **📇 Guardar ferreterías y no guardados (.vcf)**. Mándate ese archivo por WhatsApp o correo y ábrelo en tu celular, o impórtalo en contacts.google.com, y quedan guardados. Las ferreterías que ya tienes guardadas no traen número en WhatsApp Web: escríbelo en *Teléfono* para incluirlas.
 - **Panel → Multimedia:**
   - *Buscar descargas anteriores de WhatsApp* trae lo que ya habías bajado antes de instalar la extensión.
   - La vista *Solo candidatos a borrar* muestra lo pesado (por defecto ≥ 5 MB) que **no** es de trabajo. Revisa, selecciona y *Borrar*. Pide confirmación y el borrado es definitivo.
