@@ -25,9 +25,13 @@ tr:hover td{background:#182229}
 .etq{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px}
 .etq.trabajo{background:#103529;color:#25d366}
 .etq.personal,.etq.no{background:#3a2a10;color:var(--amarillo)}
+.etq.conservar{background:#12304a;color:#7cc4ff;white-space:nowrap}
+.centro{text-align:center}
+.aviso{background:#12304a;color:#cfe8ff;border-radius:8px;padding:10px 14px;margin:0 0 12px}
 .motivo{color:var(--sub);font-size:11px;display:block}
 .archivo{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .borrado td{opacity:.4;text-decoration:line-through}
+.fuera td{opacity:.6}
 .nota{color:var(--sub);font-size:13px}
 .vacio{color:var(--sub);text-align:center;padding:30px}
 .tarjetas{display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap}
@@ -39,6 +43,8 @@ tr:hover td{background:#182229}
 .chips li{background:var(--panel);padding:4px 10px;border-radius:12px;font-size:13px}
 #tab-ajustes label{display:block;margin-bottom:14px;color:var(--sub)}
 #tab-ajustes label textarea,#tab-ajustes label input{display:block;width:100%;max-width:600px;margin-top:6px}
+#tab-ajustes label.chk{display:flex}
+#tab-ajustes label.chk input{width:auto;margin:0}
 [hidden]{display:none!important}
 .boton{display:inline-block}
 .x{background:none;color:var(--sub);padding:2px 6px}

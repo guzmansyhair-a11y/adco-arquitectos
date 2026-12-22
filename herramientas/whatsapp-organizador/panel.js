@@ -1,9 +1,8 @@
-// Organizador de WhatsApp – panel completo
+// Organizador de WhatsApp – panel completo (las reglas y el almacenamiento están en comun.js)
 const $ = id => document.getElementById(id);
-const MB = 1048576;
 
-let estado = { contactos: {}, descargas: {}, ajustes: { palabrasTrabajo: [], extensionesTrabajo: [], umbralMB: 5 } };
-const seleccion = new Set();
+let estado = { contactos: {}, descargas: {}, ajustes: DEFAULT_SETTINGS };
+const seleccion = new Set(); // claves de los archivos marcados para borrar
 
 // ---------- utilidades ----------
 function el(tag, props = {}, ...hijos) {
@@ -20,7 +19,6 @@ function el(tag, props = {}, ...hijos) {
 const tamano = b => b >= MB ? (b / MB).toFixed(1) + ' MB' : (b / 1024).toFixed(0) + ' KB';
 const fecha = iso => iso ? new Date(iso).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const nombreBase = ruta => (ruta || '').split(/[\\/]/).pop();
-const normalizar = s => (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 function descargar(nombre, contenido, tipo) {
   const blob = new Blob([contenido], { type: tipo });
@@ -34,18 +32,12 @@ const csvCampo = v => {
 };
 
 async function cargar() {
-  const d = await chrome.storage.local.get(['contactos', 'descargas', 'ajustes']);
-  estado.contactos = d.contactos || {};
-  estado.descargas = d.descargas || {};
-  estado.ajustes = { ...estado.ajustes, ...(d.ajustes || {}) };
+  estado = await leerDatos();
   pintarTodo();
 }
 
 async function modificarContacto(nombre, cambios) {
-  const { contactos = {} } = await chrome.storage.local.get('contactos');
-  if (!contactos[nombre]) return;
-  Object.assign(contactos[nombre], cambios);
-  await chrome.storage.local.set({ contactos });
+  await modificarDatos(d => { if (d.contactos[nombre]) Object.assign(d.contactos[nombre], cambios); });
   // si cambió la categoría, la multimedia de ese chat se reclasifica
   if ('categoria' in cambios) await chrome.runtime.sendMessage({ type: 'reclasificarDescargas' });
 }
@@ -65,7 +57,8 @@ function pintarContactos() {
     .filter(c => !cat ||
       (cat === 'noGuardados' ? esNoGuardado(c) :
        cat === 'ferreteria' ? c.rubro === 'ferreteria' :
-       cat === 'paraGuardar' ? paraGuardar(c) : c.categoria === cat))
+       cat === 'paraGuardar' ? paraGuardar(c) :
+       cat === 'conservar' ? chatProtegido(c.nombre, estado) : c.categoria === cat))
     .filter(c => !q || normalizar([c.nombre, c.telefono, c.notas, c.nombrePerfil, c.nombreGuardar].join(' ')).includes(q))
     .sort((a, b) => (b.ultimoEnvio || b.primerRegistro || '').localeCompare(a.ultimoEnvio || a.primerRegistro || ''));
 
@@ -76,6 +69,7 @@ function pintarContactos() {
       c.exportado ? el('span', { class: 'etq trabajo', style: 'margin-left:6px', title: 'Exportado ' + fecha(c.exportado) }, 'exportado') : null,
       c.nombrePerfil ? el('span', { class: 'motivo' }, '~ ' + c.nombrePerfil) : null,
       c.esGrupo ? el('span', { class: 'motivo' }, 'grupo') : null),
+    el('td', { class: 'centro' }, candado(c)),
     el('td', {}, el('input', {
       class: 'nota-in', value: c.nombreGuardar || '', placeholder: esNoGuardado(c) ? 'Ej. Ferretería López' : '',
       onchange: e => modificarContacto(c.nombre, { nombreGuardar: e.target.value.trim() })
@@ -107,12 +101,11 @@ function pintarContactos() {
       onchange: e => modificarContacto(c.nombre, { notas: e.target.value })
     })),
     el('td', {}, el('button', {
-      class: 'x', title: 'Quitar de la lista', textContent: '✕',
+      class: 'x', textContent: '✕', disabled: chatProtegido(c.nombre, estado),
+      title: chatProtegido(c.nombre, estado) ? 'Se conserva: no se puede quitar' : 'Quitar de la lista',
       onclick: async () => {
         if (!confirm(`¿Quitar a «${c.nombre}» de la lista? (No afecta WhatsApp)`)) return;
-        const { contactos = {} } = await chrome.storage.local.get('contactos');
-        delete contactos[c.nombre];
-        await chrome.storage.local.set({ contactos });
+        await modificarDatos(d => { if (!chatProtegido(c.nombre, d)) delete d.contactos[c.nombre]; });
       }
     }))
   )));
@@ -123,6 +116,23 @@ function pintarContactos() {
     `${todos.length} registrados · ${cuenta('trabajo')} trabajo · ${cuenta('personal')} personal · ` +
     `${todos.filter(c => c.rubro === 'ferreteria').length} ferreterías · ${todos.filter(esNoGuardado).length} sin guardar`;
   $('vacioContactos').style.display = lista.length ? 'none' : '';
+}
+
+// 🔒 Casilla de la columna «Conservar». Por nombre queda fija; en los demás chats la pones tú.
+function candado(c) {
+  const porNombre = conservadoPorNombre(c.nombre, estado);
+  return el('input', {
+    type: 'checkbox', checked: chatProtegido(c.nombre, estado), disabled: porNombre,
+    title: porNombre ? 'Se conserva porque su nombre, perfil o notas tienen una palabra de la lista de Ajustes' : 'No borrar nada de este chat',
+    'aria-label': 'Conservar ' + c.nombre,
+    onchange: e => {
+      if (!e.target.checked && !confirm(`¿Dejar de conservar «${c.nombre}»?\n\nSus archivos podrían volver a aparecer para borrar.`)) {
+        e.target.checked = true;
+        return;
+      }
+      modificarContacto(c.nombre, { conservar: e.target.checked });
+    }
+  });
 }
 
 const RUBROS = { '': '—', ferreteria: 'Ferretería', proveedor: 'Proveedor', cliente: 'Cliente',
@@ -150,8 +160,13 @@ $('btnEscanear').addEventListener('click', async () => {
   b.disabled = true; b.textContent = '⏳ Escaneando…';
   try {
     const r = await chrome.tabs.sendMessage(tabs[0].id, { type: 'escanear', incluirTodos: $('incluirTodos').checked });
+    const palabras = estado.ajustes.palabrasConservar.join(', ');
+    const conservados = !r.ok ? '' : r.conservados.length
+      ? `\n\n🔒 Se conservan completos: ${r.conservados.slice(0, 10).join(', ')}`
+      : palabras && `\n\n⚠ No encontré ningún chat con: ${palabras}. Si tiene otro nombre, marca «Incluir chats donde no he escrito», ` +
+        'escanea otra vez y ponle el candado 🔒 en la tabla.';
     alert(r.ok
-      ? `Escaneo terminado.\n\nChats leídos: ${r.leidos}\nCon último mensaje tuyo: ${r.conMensajeTuyo}\nNuevos registrados: ${r.nuevos}\nTotal en la lista: ${r.total}\n\nSin guardar en tu celular: ${r.noGuardados}\nFerreterías: ${r.ferreterias}`
+      ? `Escaneo terminado.\n\nChats leídos: ${r.leidos}\nCon último mensaje tuyo: ${r.conMensajeTuyo}\nNuevos registrados: ${r.nuevos}\nTotal en la lista: ${r.total}\n\nSin guardar en tu celular: ${r.noGuardados}\nFerreterías: ${r.ferreterias}${conservados}`
       : r.error);
   } catch (e) {
     alert('No pude comunicarme con WhatsApp Web. Recarga esa pestaña (F5) y vuelve a intentarlo.');
@@ -173,9 +188,9 @@ $('expGoogle').addEventListener('click', () => {
 });
 
 $('expExcel').addEventListener('click', () => {
-  const filas = [['Nombre en WhatsApp', 'Nombre para guardar', 'Teléfono', 'Rubro', 'Categoría', 'Guardado en celular', 'Grupo', 'Mensajes que envié', 'Último envío', 'Primer registro', 'Notas']];
+  const filas = [['Nombre en WhatsApp', 'Nombre para guardar', 'Teléfono', 'Rubro', 'Categoría', 'Se conserva (histórico)', 'Guardado en celular', 'Grupo', 'Mensajes que envié', 'Último envío', 'Primer registro', 'Notas']];
   for (const c of Object.values(estado.contactos)) {
-    filas.push([c.nombre, nombreParaGuardar(c), c.telefono, RUBROS[c.rubro || ''], c.categoria, esNoGuardado(c) ? 'no' : 'sí', c.esGrupo ? 'sí' : 'no', c.enviados || 0,
+    filas.push([c.nombre, nombreParaGuardar(c), c.telefono, RUBROS[c.rubro || ''], c.categoria, chatProtegido(c.nombre, estado) ? 'sí' : 'no', esNoGuardado(c) ? 'no' : 'sí', c.esGrupo ? 'sí' : 'no', c.enviados || 0,
       c.ultimoEnvio ? fecha(c.ultimoEnvio) : '', fecha(c.primerRegistro), c.notas]);
   }
   // BOM + punto y coma para que Excel en español lo abra con columnas correctas
@@ -207,10 +222,8 @@ $('expVcf').addEventListener('click', async () => {
   }).join('\r\n');
   descargar(`guardar-contactos-${hoy()}.vcf`, vcf, 'text/vcard;charset=utf-8');
 
-  const { contactos = {} } = await chrome.storage.local.get('contactos');
   const ahora = new Date().toISOString();
-  conTel.forEach(c => { if (contactos[c.nombre]) contactos[c.nombre].exportado = ahora; });
-  await chrome.storage.local.set({ contactos });
+  await modificarDatos(d => conTel.forEach(c => { if (d.contactos[c.nombre]) d.contactos[c.nombre].exportado = ahora; }));
   alert(`Listo: ${conTel.length} contactos en el archivo .vcf.` +
     (sinTel ? `\n${sinTel} se quedaron fuera porque no tienen teléfono (escríbelo en la tabla y vuelve a exportar).` : '') +
     '\n\nPara guardarlos: mándate el archivo por WhatsApp o correo y ábrelo en tu celular, ' +
@@ -218,20 +231,40 @@ $('expVcf').addEventListener('click', async () => {
 });
 
 $('expJson').addEventListener('click', async () => {
-  const d = await chrome.storage.local.get(['contactos', 'descargas', 'ajustes']);
-  descargar(`respaldo-organizador-whatsapp-${hoy()}.json`, JSON.stringify({ version: 1, ...d }, null, 2), 'application/json');
+  descargar(`respaldo-organizador-whatsapp-${hoy()}.json`, JSON.stringify({ version: 2, ...await leerDatos() }, null, 2), 'application/json');
 });
+
+// Restaurar suma, no reemplaza: un respaldo viejo no debe hacer perder el histórico más reciente
+function fusionarContacto(actual, respaldo) {
+  if (!actual) return respaldo;
+  const conValor = Object.fromEntries(Object.entries(respaldo).filter(([, v]) => v !== '' && v != null));
+  const fechas = k => [actual[k], respaldo[k]].filter(Boolean).sort();
+  return {
+    ...actual, ...conValor,
+    enviados: Math.max(actual.enviados || 0, respaldo.enviados || 0),
+    ultimoEnvio: fechas('ultimoEnvio').pop() || null,
+    primerRegistro: fechas('primerRegistro')[0],
+    leTeEscribiste: !!(actual.leTeEscribiste || respaldo.leTeEscribiste),
+    conservar: !!(actual.conservar || respaldo.conservar)
+  };
+}
 
 $('impJson').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
   try {
-    const d = JSON.parse(await f.text());
-    if (!d.contactos) throw new Error('El archivo no parece un respaldo de esta extensión.');
-    const actual = await chrome.storage.local.get(['contactos']);
-    const contactos = { ...(actual.contactos || {}), ...d.contactos };
-    await chrome.storage.local.set({ contactos, ...(d.ajustes ? { ajustes: d.ajustes } : {}) });
-    alert(`Respaldo restaurado: ${Object.keys(d.contactos).length} contactos.`);
+    const respaldo = JSON.parse(await f.text());
+    if (!respaldo.contactos) throw new Error('El archivo no parece un respaldo de esta extensión.');
+    const archivos = conClave(respaldo.descargas);
+    await modificarDatos(d => {
+      for (const [n, c] of Object.entries(respaldo.contactos)) d.contactos[n] = fusionarContacto(d.contactos[n], c);
+      d.descargas = { ...archivos, ...d.descargas };
+      const conservar = [...new Set([...d.ajustes.palabrasConservar, ...(respaldo.ajustes?.palabrasConservar || [])])];
+      const noBorrarNada = d.ajustes.noBorrarNada || !!respaldo.ajustes?.noBorrarNada;
+      d.ajustes = { ...d.ajustes, ...respaldo.ajustes, palabrasConservar: conservar, noBorrarNada };
+    });
+    await chrome.runtime.sendMessage({ type: 'reclasificarDescargas' });
+    alert(`Respaldo restaurado: ${Object.keys(respaldo.contactos).length} contactos y ${Object.keys(archivos).length} registros de archivos.`);
   } catch (err) {
     alert('No se pudo restaurar: ' + err.message);
   }
@@ -241,155 +274,199 @@ $('impJson').addEventListener('change', async e => {
 function hoy() { return new Date().toISOString().slice(0, 10); }
 
 // ---------- MULTIMEDIA ----------
-function esCandidato(d) {
-  return d.existe && !d.borrado && d.categoria !== 'trabajo' && d.bytes >= (estado.ajustes.umbralMB || 0) * MB;
-}
+const enDisco = r => r.existe && !r.borrado;
+const sumaBytes = lista => lista.reduce((s, r) => s + (r.bytes || 0), 0);
+
+// Qué muestra cada vista del filtro
+const VISTAS = {
+  candidatos: r => esCandidato(r, estado),
+  noTrabajo: r => enDisco(r) && r.categoria !== 'trabajo' && !motivoConservar(r, estado),
+  revisar: r => enDisco(r) && r.categoria === 'por revisar' && !motivoConservar(r, estado),
+  trabajo: r => r.categoria === 'trabajo',
+  conservar: r => !!motivoConservar(r, estado),
+  todos: () => true
+};
+const archivosEnVista = () => Object.entries(estado.descargas).filter(([, r]) => VISTAS[$('filtroMedia').value](r));
 
 function pintarMedia() {
   const todos = Object.values(estado.descargas);
-  const vivos = todos.filter(d => d.existe && !d.borrado);
+  const vivos = todos.filter(enDisco);
+  const conservados = vivos.filter(r => motivoConservar(r, estado));
   $('mTotal').textContent = vivos.length;
-  $('mPeso').textContent = tamano(vivos.reduce((s, d) => s + (d.bytes || 0), 0));
-  $('mBorrable').textContent = tamano(vivos.filter(esCandidato).reduce((s, d) => s + d.bytes, 0));
+  $('mPeso').textContent = tamano(sumaBytes(vivos));
+  $('mBorrable').textContent = tamano(sumaBytes(vivos.filter(r => esCandidato(r, estado))));
+  $('mConservar').textContent = conservados.length + (conservados.length ? ` · ${tamano(sumaBytes(conservados))}` : '');
+  $('avisoNoBorrar').hidden = !estado.ajustes.noBorrarNada;
 
-  const f = $('filtroMedia').value;
-  const lista = todos.filter(d =>
-    f === 'candidatos' ? esCandidato(d) :
-    f === 'noTrabajo' ? d.categoria !== 'trabajo' && d.existe && !d.borrado :
-    f === 'trabajo' ? d.categoria === 'trabajo' : true
-  ).sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
+  const lista = archivosEnVista().sort(([, a], [, b]) => (b.bytes || 0) - (a.bytes || 0));
+  const borrables = lista.filter(([, r]) => sePuedeBorrar(r, estado)).map(([clave]) => clave);
+  for (const clave of [...seleccion]) if (!borrables.includes(clave)) seleccion.delete(clave);
 
-  for (const id of [...seleccion]) if (!lista.some(d => d.id === id && esBorrable(d))) seleccion.delete(id);
-
-  $('tablaMedia').replaceChildren(...lista.map(d => {
-    const borrable = esBorrable(d);
-    const chk = el('input', {
-      type: 'checkbox', checked: seleccion.has(d.id), disabled: !borrable,
-      title: d.categoria === 'trabajo' ? 'Protegido: es de trabajo' : '',
-      onchange: e => { e.target.checked ? seleccion.add(d.id) : seleccion.delete(d.id); actualizarBotonBorrar(); }
-    });
-    const selCat = el('select', {
-      onchange: e => cambiarCategoriaDescarga(d.id, e.target.value)
-    }, el('option', { value: 'trabajo' }, 'Trabajo'), el('option', { value: 'no trabajo' }, 'No trabajo'));
-    selCat.value = d.categoria === 'trabajo' ? 'trabajo' : 'no trabajo';
-    return el('tr', { class: d.borrado || !d.existe ? 'borrado' : '' },
-      el('td', {}, chk),
-      el('td', { class: 'archivo', title: d.archivo }, nombreBase(d.archivo) || '(sin nombre)'),
-      el('td', {}, d.tipo),
-      el('td', {}, tamano(d.bytes || 0)),
-      el('td', {}, d.chat || '—'),
-      el('td', {}, selCat, el('span', { class: 'motivo' }, d.categoriaManual ? 'marcado a mano' : (d.motivo || ''))),
-      el('td', {}, fecha(d.fecha))
-    );
-  }));
+  $('tablaMedia').replaceChildren(...lista.map(([clave, r]) => filaMedia(clave, r, borrables.includes(clave))));
   $('vacioMedia').style.display = lista.length ? 'none' : '';
-  $('selTodos').checked = lista.some(esBorrable) && lista.filter(esBorrable).every(d => seleccion.has(d.id));
+  $('selTodos').checked = borrables.length > 0 && borrables.every(clave => seleccion.has(clave));
   actualizarBotonBorrar();
+  pintarTelefono(todos);
+}
 
-  // chats no-trabajo para limpiar en el teléfono
+function filaMedia(clave, r, borrable) {
+  const conservar = motivoConservar(r, estado);
+  const nota = r.borrado ? 'borrado el ' + fecha(r.borrado) :
+    r.estado === 'interrupted' ? 'descarga incompleta' :
+    !r.existe ? 'ya no está donde se descargó (movido o borrado fuera de aquí)' : '';
+  let clasificacion;
+  if (conservar) {
+    clasificacion = el('span', { class: 'etq conservar' }, '🔒 Se conserva');
+  } else {
+    clasificacion = el('select', { onchange: e => cambiarCategoriaDescarga(clave, e.target.value) },
+      r.categoria === 'por revisar' ? el('option', { value: 'por revisar' }, 'Por revisar') : null,
+      el('option', { value: 'trabajo' }, 'Trabajo'), el('option', { value: 'no trabajo' }, 'No trabajo'));
+    clasificacion.value = r.categoria === 'personal' ? 'no trabajo' : r.categoria;
+  }
+  return el('tr', { class: r.borrado ? 'borrado' : r.existe ? '' : 'fuera' },
+    el('td', {}, el('input', {
+      type: 'checkbox', checked: seleccion.has(clave), disabled: !borrable,
+      title: borrable ? '' : conservar ? 'Se conserva: histórico' : r.categoria === 'trabajo' ? 'Protegido: es de trabajo' :
+        r.categoria === 'por revisar' ? 'Primero dime si es de trabajo o no' : '',
+      onchange: e => { e.target.checked ? seleccion.add(clave) : seleccion.delete(clave); actualizarBotonBorrar(); }
+    })),
+    el('td', { class: 'archivo', title: r.archivo }, nombreBase(r.archivo) || '(sin nombre)',
+      nota ? el('span', { class: 'motivo' }, nota) : null),
+    el('td', {}, r.tipo),
+    el('td', {}, tamano(r.bytes || 0)),
+    el('td', {}, r.chat || '—'),
+    el('td', {}, clasificacion, el('span', { class: 'motivo' }, conservar || (r.categoriaManual ? 'marcado a mano' : r.motivo || ''))),
+    el('td', {}, fecha(r.fecha))
+  );
+}
+
+// Chats que no son de trabajo, para limpiarlos en el teléfono. Nunca los que se conservan, ni aquellos de
+// donde salió un archivo que se conserva por su nombre (vaciar ese chat borraría el original).
+function pintarTelefono(todos) {
+  const nada = estado.ajustes.noBorrarNada;
+  const nombres = new Set([...Object.keys(estado.contactos), ...todos.map(r => r.chat).filter(Boolean)]);
+  const conArchivos = new Set(todos.filter(r => motivoConservar(r, estado)).map(r => r.chat));
+  const conservados = [...nombres].filter(n => conArchivos.has(n) || chatProtegido(n, estado));
+  $('avisoConservar').hidden = !nada && !conservados.length;
+  $('avisoConservar').textContent = nada
+    ? '🔒 «No borrar ningún archivo» está activado: en el teléfono tampoco borres nada.'
+    : `🔒 En el teléfono tampoco borres nada de: ${conservados.join(', ')}. Se conserva su histórico.`;
+  $('notaTelefono').hidden = $('listaTelefono').hidden = nada;
+
   const chatsPesados = new Map();
-  for (const d of todos) if (d.chat && d.categoria !== 'trabajo') chatsPesados.set(d.chat, (chatsPesados.get(d.chat) || 0) + (d.bytes || 0));
+  for (const r of todos) if (r.chat && r.categoria !== 'trabajo') chatsPesados.set(r.chat, (chatsPesados.get(r.chat) || 0) + (r.bytes || 0));
   for (const c of Object.values(estado.contactos)) if (c.categoria !== 'trabajo' && !chatsPesados.has(c.nombre)) chatsPesados.set(c.nombre, 0);
+  for (const n of conservados) chatsPesados.delete(n);
   $('listaTelefono').replaceChildren(...[...chatsPesados.entries()]
     .sort((a, b) => b[1] - a[1]).slice(0, 60)
     .map(([n, b]) => el('li', {}, n + (b ? ` · ${tamano(b)} en PC` : ''))));
 }
 
-function esBorrable(d) { return d.existe && !d.borrado && d.categoria !== 'trabajo'; }
-
 function actualizarBotonBorrar() {
-  const bytes = [...seleccion].reduce((s, id) => s + (estado.descargas[id]?.bytes || 0), 0);
+  const bytes = sumaBytes([...seleccion].map(clave => estado.descargas[clave] || {}));
   $('btnBorrar').disabled = !seleccion.size;
   $('btnBorrar').textContent = seleccion.size ? `🗑 Borrar ${seleccion.size} (${tamano(bytes)})` : '🗑 Borrar seleccionados';
 }
 
-async function cambiarCategoriaDescarga(id, categoria) {
-  const { descargas = {} } = await chrome.storage.local.get('descargas');
-  if (!descargas[id]) return;
-  descargas[id].categoria = categoria;
-  descargas[id].categoriaManual = true;
-  await chrome.storage.local.set({ descargas });
+async function cambiarCategoriaDescarga(clave, categoria) {
+  await modificarDatos(d => { if (d.descargas[clave]) Object.assign(d.descargas[clave], { categoria, categoriaManual: true }); });
 }
 
 $('filtroMedia').addEventListener('change', pintarMedia);
 
 $('selTodos').addEventListener('change', e => {
-  const f = $('filtroMedia').value;
-  Object.values(estado.descargas).forEach(d => {
-    const visible = f === 'candidatos' ? esCandidato(d) : f === 'trabajo' ? false : f === 'noTrabajo' ? esBorrable(d) : true;
-    if (visible && esBorrable(d)) e.target.checked ? seleccion.add(d.id) : seleccion.delete(d.id);
-  });
+  for (const [clave, r] of archivosEnVista()) {
+    if (sePuedeBorrar(r, estado)) e.target.checked ? seleccion.add(clave) : seleccion.delete(clave);
+  }
   pintarMedia();
 });
 
 $('btnImportar').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'importarDescargasPrevias' });
   alert(`Se encontraron ${r.n} descargas anteriores de WhatsApp Web en el historial de Chrome.\n\n` +
-    'Como no se sabe de qué chat venían, se clasifican por tipo de archivo y nombre. Revisa la lista antes de borrar.');
+    'Como no se sabe de qué chat venían, las fotos, videos y audios quedan en la vista «Por revisar» y no se pueden borrar ' +
+    'hasta que marques cada uno como «No trabajo». Así no se borra por error algo de un chat que se conserva.');
 });
 
 $('btnReclasificar').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'reclasificarDescargas' }));
 
 $('btnBorrar').addEventListener('click', async () => {
-  const ids = [...seleccion].filter(id => esBorrable(estado.descargas[id] || {}));
-  if (!ids.length) return;
-  const bytes = ids.reduce((s, id) => s + (estado.descargas[id].bytes || 0), 0);
-  const muestra = ids.slice(0, 8).map(id => '• ' + nombreBase(estado.descargas[id].archivo)).join('\n');
-  if (!confirm(`Se borrarán DEFINITIVAMENTE ${ids.length} archivos (${tamano(bytes)}) de tu computadora:\n\n${muestra}${ids.length > 8 ? '\n…' : ''}\n\n¿Continuar?`)) return;
+  const claves = [...seleccion].filter(clave => estado.descargas[clave] && sePuedeBorrar(estado.descargas[clave], estado));
+  if (!claves.length) return;
+  const regs = claves.map(clave => estado.descargas[clave]);
+  const muestra = regs.slice(0, 8).map(r => `• ${nombreBase(r.archivo)} — ${r.chat || 'chat desconocido'}`).join('\n');
+  if (!confirm(`Se borrarán DEFINITIVAMENTE ${regs.length} archivos (${tamano(sumaBytes(regs))}) de tu computadora:\n\n${muestra}` +
+    `${regs.length > 8 ? `\n… y ${regs.length - 8} más` : ''}\n\nRevisa que ninguno sea de un chat que debas conservar. ¿Continuar?`)) return;
 
-  let ok = 0, fallos = 0;
-  const { descargas = {} } = await chrome.storage.local.get('descargas');
-  for (const id of ids) {
-    try {
-      await chrome.downloads.removeFile(id);
-      ok++;
-    } catch (e) {
-      fallos++; // ya no existía o se movió
-    }
-    try { await chrome.downloads.erase({ id }); } catch (e) { /* nada */ }
-    if (descargas[id]) { descargas[id].existe = false; descargas[id].borrado = new Date().toISOString(); }
-    seleccion.delete(id);
-  }
-  await chrome.storage.local.set({ descargas });
-  alert(`Listo: ${ok} archivos borrados (${tamano(bytes)} liberados aprox.)` + (fallos ? `\n${fallos} ya no existían o se habían movido.` : ''));
+  // El borrado lo hace background.js, que vuelve a comprobar el candado 🔒 en ese momento
+  const r = await chrome.runtime.sendMessage({ type: 'borrarDescargas', claves });
+  seleccion.clear();
+  actualizarBotonBorrar();
+  if (!r?.ok) { alert('No se pudo borrar: ' + (r?.error || 'la extensión no respondió')); return; }
+  alert(`Listo: ${r.borrados} archivos borrados (${tamano(r.bytes)} liberados).` +
+    (r.conservados ? `\n${r.conservados} no se tocaron porque se conservan 🔒.` : '') +
+    (r.fallos ? `\n${r.fallos} no se pudieron borrar (abiertos en otro programa, movidos o ya borrados).` : ''));
 });
 
 // ---------- AJUSTES ----------
 function pintarAjustes() {
-  if ([ 'aPalabras', 'aExt', 'aFerre', 'aUmbral' ].includes(document.activeElement?.id)) return;
+  if (document.activeElement?.matches?.('#tab-ajustes textarea, #tab-ajustes input')) return;
+  $('aConservar').value = estado.ajustes.palabrasConservar.join('\n');
+  $('aNoBorrar').checked = estado.ajustes.noBorrarNada;
   $('aPalabras').value = estado.ajustes.palabrasTrabajo.join('\n');
   $('aExt').value = estado.ajustes.extensionesTrabajo.join('\n');
-  $('aFerre').value = (estado.ajustes.palabrasFerreteria || []).join('\n');
+  $('aFerre').value = estado.ajustes.palabrasFerreteria.join('\n');
   $('aUmbral').value = estado.ajustes.umbralMB;
 }
+
+// El candado general se aplica al momento, sin esperar a «Guardar»
+$('aNoBorrar').addEventListener('change', e => {
+  const noBorrarNada = e.target.checked;
+  modificarDatos(d => { d.ajustes.noBorrarNada = noBorrarNada; });
+});
 
 $('btnGuardarAjustes').addEventListener('click', async () => {
   const lineas = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
   const ajustes = {
+    palabrasConservar: lineas('aConservar').map(s => s.toLowerCase()),
+    noBorrarNada: $('aNoBorrar').checked,
     palabrasTrabajo: lineas('aPalabras').map(s => s.toLowerCase()),
     extensionesTrabajo: lineas('aExt').map(s => s.toLowerCase().replace(/^\./, '')),
     palabrasFerreteria: lineas('aFerre').map(s => s.toLowerCase()),
     umbralMB: Math.max(0, parseFloat($('aUmbral').value) || 0)
   };
-  await chrome.storage.local.set({ ajustes });
+  const quitadas = estado.ajustes.palabrasConservar.filter(p => !ajustes.palabrasConservar.includes(p));
+  if (quitadas.length && !confirm(`Vas a dejar de conservar los chats con: ${quitadas.join(', ')}.\n\nSus archivos podrían aparecer para borrar. ¿Seguro?`)) return;
+  await modificarDatos(d => { d.ajustes = ajustes; });
   await chrome.runtime.sendMessage({ type: 'reclasificarDescargas' });
   $('msgAjustes').textContent = '✔ Guardado. Los contactos que no cambiaste a mano se reclasificaron.';
   setTimeout(() => { $('msgAjustes').textContent = ''; }, 4000);
 });
 
 $('btnBorrarDatos').addEventListener('click', async () => {
-  if (!confirm('¿Borrar la lista de contactos y el registro de multimedia guardados en la extensión?\n\nTe recomiendo descargar un respaldo antes.')) return;
-  await chrome.storage.local.remove(['contactos', 'descargas']);
+  if (!confirm('¿Borrar la lista de contactos y el registro de multimedia guardados en la extensión?\n\n' +
+    'Los chats con 🔒 y sus archivos se quedan en la lista. Te recomiendo descargar un respaldo antes.')) return;
+  await modificarDatos(d => {
+    const filtrar = (obj, sirve) => Object.fromEntries(Object.entries(obj).filter(([, v]) => sirve(v)));
+    d.descargas = filtrar(d.descargas, r => motivoConservar(r, d)); // antes que los contactos: ahí está el candado
+    d.contactos = filtrar(d.contactos, c => chatProtegido(c.nombre, d));
+  });
 });
 
 // ---------- refresco en vivo ----------
 let pendiente = false;
 function pintarTodo() {
   // si estás escribiendo en una celda, espera a que salgas de ella
-  if (document.activeElement?.closest?.('#tablaContactos')) { pendiente = true; return; }
+  if (document.activeElement?.matches?.('#tablaContactos .nota-in')) { pendiente = true; return; }
   pintarContactos(); pintarMedia(); pintarAjustes();
 }
 document.addEventListener('focusout', () => { if (pendiente) { pendiente = false; setTimeout(pintarTodo, 50); } });
 chrome.storage.onChanged.addListener((_cambios, area) => { if (area === 'local') cargar(); });
 
 cargar();
+// Si se cambiaron los archivos y solo se reinició Chrome, el proceso de fondo sigue siendo el anterior
+chrome.runtime.sendMessage({ type: 'version' }).then(r => {
+  if (r?.version === VERSION) chrome.runtime.sendMessage({ type: 'reclasificarDescargas' }); // pone al día los registros
+  else $('avisoVersion').hidden = false;
+});
+$('btnRecargar').addEventListener('click', () => chrome.runtime.reload());

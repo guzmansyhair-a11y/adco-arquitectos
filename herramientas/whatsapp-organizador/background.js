@@ -1,59 +1,13 @@
-// Organizador de WhatsApp – service worker
-// Es el único que escribe en el almacenamiento para evitar que dos pestañas pisen datos.
+// Organizador de WhatsApp – proceso de fondo: registra contactos y descargas.
+// Es el único lugar que borra archivos, y vuelve a comprobar el 🔒 justo antes de hacerlo.
+importScripts('comun.js');
 
-const DEFAULT_SETTINGS = {
-  // Si el nombre del chat contiene alguna de estas palabras, se marca como TRABAJO.
-  palabrasTrabajo: [
-    'adco', 'obra', 'arq', 'ing.', 'ingeniero', 'proyecto', 'cemento', 'moctezuma',
-    'alonzo', 'contabilidad', 'contador', 'proveedor', 'cliente', 'aleva', 'rancho',
-    'ajusco', 'residente', 'cotiz', 'material', 'ferreter', 'andamio', 'despacho'
-  ],
-  // Archivos con estas extensiones se consideran de trabajo aunque vengan de un chat personal.
-  extensionesTrabajo: [
-    'pdf', 'dwg', 'dxf', 'skp', 'rvt', 'ifc', 'xls', 'xlsx', 'csv', 'doc', 'docx',
-    'ppt', 'pptx', 'kmz', 'kml', 'xml', 'zip', 'rar'
-  ],
-  // A partir de este tamaño un archivo se considera pesado.
-  umbralMB: 5,
-  // Si el nombre del chat (o el nombre de perfil) contiene alguna, el rubro es FERRETERÍA.
-  palabrasFerreteria: [
-    'ferreter', 'tlapaler', 'materiales', 'acero', 'herraje', 'tornill', 'plomer',
-    'pintura', 'maderer', 'vidrier', 'aluminio', 'construrama', 'home depot', 'truper'
-  ]
-};
+const MINUTO = 60 * 1000;
 
-async function getAll() {
-  const d = await chrome.storage.local.get(['contactos', 'descargas', 'ajustes', 'chatActual']);
-  return {
-    contactos: d.contactos || {},
-    descargas: d.descargas || {},
-    ajustes: { ...DEFAULT_SETTINGS, ...(d.ajustes || {}) },
-    chatActual: d.chatActual || null
-  };
-}
-
-function normalizar(s) {
-  return (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
-function categoriaPorNombre(nombre, ajustes) {
-  const n = normalizar(nombre);
-  return ajustes.palabrasTrabajo.some(p => p && n.includes(normalizar(p))) ? 'trabajo' : 'sin clasificar';
-}
-
-function rubroPorNombre(texto, ajustes) {
-  const n = normalizar(texto);
-  return (ajustes.palabrasFerreteria || []).some(p => p && n.includes(normalizar(p))) ? 'ferreteria' : '';
-}
-
-function pareceTelefono(s) {
-  return /^\+?[\d\s\-()]{8,}$/.test((s || '').trim());
-}
-
-function upsertContacto(contactos, nombre, ajustes, cambios = {}) {
+function upsertContacto(d, nombre, cambios = {}) {
   nombre = (nombre || '').trim();
   if (!nombre) return null;
-  const ahora = new Date().toISOString();
+  const { contactos, ajustes } = d;
   let c = contactos[nombre];
   if (!c) {
     c = contactos[nombre] = {
@@ -63,12 +17,13 @@ function upsertContacto(contactos, nombre, ajustes, cambios = {}) {
       categoriaManual: false,
       rubro: rubroPorNombre(nombre, ajustes),
       rubroManual: false,
+      conservar: false,     // 🔒 puesto a mano; por nombre se calcula en chatProtegido
       // En WhatsApp Web un chat cuyo título es un número = contacto NO guardado en tu celular
       guardado: !pareceTelefono(nombre),
       nombrePerfil: '',     // el "~ Nombre" que la persona puso en su WhatsApp
       nombreGuardar: '',    // cómo lo quieres guardar en tus contactos
       notas: '',
-      primerRegistro: ahora,
+      primerRegistro: new Date().toISOString(),
       ultimoEnvio: null,
       enviados: 0,
       leTeEscribiste: false,
@@ -83,77 +38,112 @@ function upsertContacto(contactos, nombre, ajustes, cambios = {}) {
   return c;
 }
 
-// ---------- Mensajes del content script y del panel ----------
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  (async () => {
-    const data = await getAll();
+const conPerfil = perfil => (perfil ? { nombrePerfil: perfil } : {});
 
-    if (msg.type === 'chatActual') {
-      await chrome.storage.local.set({ chatActual: { nombre: msg.nombre, ts: Date.now() } });
-      // Si es un número sin guardar o una ferretería, lo registramos aunque no le hayas escrito
-      const esNoGuardado = pareceTelefono(msg.nombre);
-      const esFerre = rubroPorNombre(msg.nombre + ' ' + (msg.perfil || ''), data.ajustes) === 'ferreteria';
-      if (esNoGuardado || esFerre || data.contactos[msg.nombre]) {
-        upsertContacto(data.contactos, msg.nombre, data.ajustes, msg.perfil ? { nombrePerfil: msg.perfil } : {});
-        await chrome.storage.local.set({ contactos: data.contactos });
+// ---------- Mensajes de WhatsApp Web y del panel ----------
+// Cada acción recibe los datos ya leídos (d) y los modifica; modificarDatos los guarda.
+const ACCIONES = {
+  version: () => ({ version: VERSION }),
+
+  // Se abrió (o se cerró: nombre = null) un chat en WhatsApp Web
+  async chatActual(d, { nombre, perfil }) {
+    // Números sin guardar, ferreterías y chats que se conservan se registran aunque no les hayas escrito
+    if (nombre && (pareceTelefono(nombre) || d.contactos[nombre] ||
+        rubroPorNombre(nombre + ' ' + (perfil || ''), d.ajustes) === 'ferreteria' ||
+        [nombre, perfil].some(t => tienePalabraConservar(t, d.ajustes)))) {
+      upsertContacto(d, nombre, conPerfil(perfil));
+    }
+    // storage.session se vacía al reiniciar Chrome o actualizar la extensión: así una descarga
+    // nunca se atribuye a un chat que estaba abierto en otra sesión.
+    const { abierto } = await chrome.storage.session.get('abierto');
+    const ts = Date.now();
+    const cambios = { abierto: nombre ? { nombre, ts } : null };
+    const protegido = [nombre, abierto?.nombre].find(n => chatProtegido(n, d));
+    if (protegido) cambios.conservado = { nombre: protegido, ts };
+    await chrome.storage.session.set(cambios);
+  },
+
+  enviado(d, { nombre, perfil }) {
+    const c = upsertContacto(d, nombre, conPerfil(perfil));
+    if (!c) return;
+    c.enviados = (c.enviados || 0) + 1;
+    c.ultimoEnvio = new Date().toISOString();
+    c.leTeEscribiste = true;
+  },
+
+  escaneo(d, { chats = [], incluirTodos }) {
+    let nuevos = 0;
+    const hoy = new Date().toISOString();
+    for (const ch of chats) {
+      const existia = !!d.contactos[ch.nombre];
+      // Registramos: chats donde el último mensaje es tuyo (palomitas), números NO guardados, ferreterías,
+      // los que se conservan y los que ya existían (para actualizar la fecha de escaneo).
+      const especial = (!ch.esGrupo && pareceTelefono(ch.nombre)) ||
+        rubroPorNombre(ch.nombre, d.ajustes) === 'ferreteria' ||
+        [ch.nombre, ch.perfil].some(t => tienePalabraConservar(t, d.ajustes));
+      if (!existia && !ch.ultimoMio && !especial && !incluirTodos) continue;
+      const c = upsertContacto(d, ch.nombre, { vistoEnEscaneo: hoy, ...conPerfil(ch.perfil) });
+      if (!c) continue;
+      if (ch.ultimoMio) c.leTeEscribiste = true;
+      if (ch.esGrupo) c.esGrupo = true;
+      if (!existia) nuevos++;
+    }
+    const lista = Object.values(d.contactos);
+    return {
+      nuevos, total: lista.length,
+      noGuardados: lista.filter(c => !c.esGrupo && c.guardado === false).length,
+      ferreterias: lista.filter(c => c.rubro === 'ferreteria').length,
+      conservados: lista.filter(c => chatProtegido(c.nombre, d)).map(c => c.nombre)
+    };
+  },
+
+  reclasificarDescargas: d => reclasificar(d),
+
+  // Busca en el historial de descargas de Chrome todo lo que vino de WhatsApp Web
+  async importarDescargasPrevias(d) {
+    let n = 0;
+    for (const item of await chrome.downloads.search({ limit: 0 })) {
+      if (!esDeWhatsApp(item) || d.descargas[claveDescarga(item)]) continue;
+      registrarDescarga(d, item);
+      n++;
+    }
+    await reclasificar(d);
+    return { n };
+  },
+
+  async borrarDescargas(d, { claves = [] }) {
+    const r = { borrados: 0, bytes: 0, conservados: 0, fallos: 0 };
+    // Al buscar, Chrome revisa en segundo plano qué archivos siguen en su lugar: le damos un momento
+    await chrome.downloads.search({ limit: 0 });
+    await new Promise(listo => setTimeout(listo, 500));
+    for (const clave of claves) {
+      const reg = d.descargas[clave];
+      if (!reg || !sePuedeBorrar(reg, d)) { r.conservados++; continue; }
+      // ¿Ese número de descarga sigue siendo ESTE archivo de WhatsApp?
+      const [item] = await chrome.downloads.search({ id: reg.id });
+      if (!item?.exists || claveDescarga(item) !== clave || !esDeWhatsApp(item)) { reg.existe = false; r.fallos++; continue; }
+      try {
+        await chrome.downloads.removeFile(reg.id);
+      } catch (e) {
+        r.fallos++; // abierto en otro programa, movido o ya borrado: no lo damos por borrado
+        continue;
       }
-      sendResponse({ ok: true });
-      return;
+      reg.existe = false;
+      reg.borrado = new Date().toISOString();
+      r.borrados++;
+      r.bytes += reg.bytes || 0;
+      await chrome.storage.local.set({ descargas: d.descargas }); // por si Chrome se cierra a la mitad
+      await chrome.downloads.erase({ id: reg.id }).catch(() => {});
     }
+    return r;
+  }
+};
 
-    if (msg.type === 'enviado') {
-      const c = upsertContacto(data.contactos, msg.nombre, data.ajustes, msg.perfil ? { nombrePerfil: msg.perfil } : {});
-      if (c) {
-        c.enviados = (c.enviados || 0) + 1;
-        c.ultimoEnvio = new Date().toISOString();
-        c.leTeEscribiste = true;
-        await chrome.storage.local.set({ contactos: data.contactos });
-      }
-      sendResponse({ ok: !!c });
-      return;
-    }
-
-    if (msg.type === 'escaneo') {
-      // msg.chats = [{nombre, ultimoMioConPalomitas}]
-      let nuevos = 0;
-      const hoy = new Date().toISOString();
-      for (const ch of msg.chats || []) {
-        const existia = !!data.contactos[ch.nombre];
-        // Registramos: chats donde el último mensaje es tuyo (palomitas), números NO guardados,
-        // ferreterías, y los que ya existían (para actualizar la fecha de escaneo).
-        const especial = (!ch.esGrupo && pareceTelefono(ch.nombre)) ||
-          rubroPorNombre(ch.nombre, data.ajustes) === 'ferreteria';
-        if (!existia && !ch.ultimoMio && !especial && !msg.incluirTodos) continue;
-        const c = upsertContacto(data.contactos, ch.nombre, data.ajustes,
-          { vistoEnEscaneo: hoy, ...(ch.perfil ? { nombrePerfil: ch.perfil } : {}) });
-        if (ch.ultimoMio) c.leTeEscribiste = true;
-        if (ch.esGrupo) c.esGrupo = true;
-        if (!existia) nuevos++;
-      }
-      await chrome.storage.local.set({ contactos: data.contactos });
-      const lista = Object.values(data.contactos);
-      sendResponse({
-        ok: true, nuevos, total: lista.length,
-        noGuardados: lista.filter(c => !c.esGrupo && c.guardado === false).length,
-        ferreterias: lista.filter(c => c.rubro === 'ferreteria').length
-      });
-      return;
-    }
-
-    if (msg.type === 'reclasificarDescargas') {
-      await reclasificarDescargas();
-      sendResponse({ ok: true });
-      return;
-    }
-
-    if (msg.type === 'importarDescargasPrevias') {
-      const n = await importarDescargasPrevias();
-      sendResponse({ ok: true, n });
-      return;
-    }
-
-    sendResponse({ ok: false, error: 'mensaje desconocido' });
-  })();
+chrome.runtime.onMessage.addListener((msg, _remitente, responder) => {
+  const accion = ACCIONES[msg.type];
+  if (!accion) { responder({ ok: false, error: 'mensaje desconocido' }); return; }
+  modificarDatos(d => accion(d, msg))
+    .then(r => responder({ ok: true, ...r }), e => responder({ ok: false, error: e.message }));
   return true; // respuesta asíncrona
 });
 
@@ -161,12 +151,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 function esDeWhatsApp(item) {
   const campos = [item.url, item.finalUrl, item.referrer].filter(Boolean).join(' ');
   return campos.includes('web.whatsapp.com');
-}
-
-function extension(nombreArchivo) {
-  const base = (nombreArchivo || '').split(/[\\/]/).pop();
-  const i = base.lastIndexOf('.');
-  return i > 0 ? base.slice(i + 1).toLowerCase() : '';
 }
 
 function tipoMedia(item) {
@@ -178,101 +162,66 @@ function tipoMedia(item) {
   return 'documento';
 }
 
-function clasificarDescarga(d, contactos, ajustes) {
-  const ext = extension(d.archivo);
-  if (ajustes.extensionesTrabajo.includes(ext)) return { categoria: 'trabajo', motivo: 'tipo de archivo .' + ext };
-  if (/pdf|msword|officedocument|ms-excel|ms-powerpoint|spreadsheet|presentation|dwg|dxf|csv|zip|rar/i.test(d.mime || '')) {
-    return { categoria: 'trabajo', motivo: 'documento (' + d.mime + ')' };
-  }
-  const c = d.chat ? contactos[d.chat] : null;
-  if (c && c.categoria === 'trabajo') return { categoria: 'trabajo', motivo: 'chat de trabajo' };
-  if (d.chat && categoriaPorNombre(d.chat, ajustes) === 'trabajo') return { categoria: 'trabajo', motivo: 'chat de trabajo' };
-  const nArch = normalizar(d.archivo);
-  if (ajustes.palabrasTrabajo.some(p => p && nArch.includes(normalizar(p)))) return { categoria: 'trabajo', motivo: 'nombre del archivo' };
-  if (c && c.categoria === 'personal') return { categoria: 'personal', motivo: 'chat personal' };
-  return { categoria: 'no trabajo', motivo: d.chat ? 'chat sin clasificar' : 'chat desconocido' };
+// Crea o actualiza el registro de una descarga. «origen» solo cuenta al crearlo.
+function registrarDescarga(d, item, origen = {}) {
+  const clave = claveDescarga(item);
+  const r = d.descargas[clave] || { id: item.id, fecha: item.startTime, chat: null, ...origen };
+  r.archivo = item.filename || r.archivo || '';
+  r.bytes = [item.fileSize, item.totalBytes, r.bytes].find(n => n > 0) || 0;
+  r.mime = item.mime || r.mime || '';
+  r.tipo = tipoMedia(item);
+  r.existe = item.exists !== false;
+  r.estado = item.state;
+  if (!r.categoriaManual) Object.assign(r, clasificarDescarga(r, d));
+  d.descargas[clave] = r;
 }
 
-async function guardarDescarga(item, chatNombre) {
-  const data = await getAll();
-  const prev = data.descargas[item.id] || {};
-  const d = {
-    id: item.id,
-    archivo: item.filename || prev.archivo || '',
-    bytes: item.fileSize || item.totalBytes || prev.bytes || 0,
-    mime: item.mime || prev.mime || '',
-    tipo: tipoMedia(item),
-    fecha: item.startTime || prev.fecha || new Date().toISOString(),
-    existe: item.exists !== false,
-    estado: item.state || prev.estado || 'in_progress',
-    chat: chatNombre !== undefined ? chatNombre : (prev.chat || null),
-    categoriaManual: !!prev.categoriaManual,
-    categoria: prev.categoria,
-    motivo: prev.motivo
-  };
-  if (!d.categoriaManual) Object.assign(d, clasificarDescarga(d, data.contactos, data.ajustes));
-  data.descargas[item.id] = d;
-  await chrome.storage.local.set({ descargas: data.descargas });
-}
-
-chrome.downloads.onCreated.addListener(async item => {
+chrome.downloads.onCreated.addListener(item => {
   if (!esDeWhatsApp(item)) return;
-  const { chatActual } = await getAll();
-  // Si el chat abierto se registró hace menos de 30 min, lo asociamos a la descarga.
-  const chat = chatActual && Date.now() - chatActual.ts < 30 * 60 * 1000 ? chatActual.nombre : null;
-  await guardarDescarga(item, chat);
+  modificarDatos(async d => {
+    const { abierto, conservado } = await chrome.storage.session.get(['abierto', 'conservado']);
+    const hace = x => Date.now() - x.ts;
+    const chat = abierto && hace(abierto) < 30 * MINUTO ? abierto.nombre : null;
+    // Un video grande tarda en bajar y mientras puedes cambiar de chat: si hace poco estuvo
+    // abierto uno que se conserva, el archivo pudo venir de ahí.
+    const pudoVenirDe = conservado && conservado.nombre !== chat && hace(conservado) < 10 * MINUTO
+      ? conservado.nombre : null;
+    registrarDescarga(d, item, { chat, pudoVenirDe });
+  });
 });
 
-chrome.downloads.onChanged.addListener(async delta => {
-  const { descargas } = await getAll();
-  if (!descargas[delta.id]) return;
-  const [item] = await chrome.downloads.search({ id: delta.id });
-  if (item) await guardarDescarga(item);
+chrome.downloads.onChanged.addListener(({ id }) => {
+  modificarDatos(async d => {
+    const [item] = await chrome.downloads.search({ id });
+    if (item && d.descargas[claveDescarga(item)]) registrarDescarga(d, item);
+  });
 });
 
-async function reclasificarDescargas() {
-  const data = await getAll();
-  for (const c of Object.values(data.contactos)) {
-    if (!c.rubroManual) c.rubro = rubroPorNombre(c.nombre + ' ' + (c.nombrePerfil || ''), data.ajustes);
-    if (!c.categoriaManual) c.categoria = c.rubro === 'ferreteria' ? 'trabajo' : categoriaPorNombre(c.nombre, data.ajustes);
+// Vuelve a clasificar contactos y archivos con los ajustes actuales
+async function reclasificar(d) {
+  for (const c of Object.values(d.contactos)) {
+    if (!c.rubroManual) c.rubro = rubroPorNombre(c.nombre + ' ' + (c.nombrePerfil || ''), d.ajustes);
+    if (!c.categoriaManual) c.categoria = c.rubro === 'ferreteria' ? 'trabajo' : categoriaPorNombre(c.nombre, d.ajustes);
     if (c.guardado === undefined) c.guardado = !pareceTelefono(c.nombre);
   }
-  await chrome.storage.local.set({ contactos: data.contactos });
-  const ids = Object.keys(data.descargas).map(Number);
-  for (const id of ids) {
-    const [item] = await chrome.downloads.search({ id });
-    const d = data.descargas[id];
-    if (item) {
-      d.archivo = item.filename || d.archivo;
-      d.bytes = item.fileSize || item.totalBytes || d.bytes;
-      d.existe = item.exists !== false;
-      d.estado = item.state;
+  const enChrome = new Map((await chrome.downloads.search({ limit: 0 })).map(i => [claveDescarga(i), i]));
+  for (const [clave, r] of Object.entries(d.descargas)) {
+    const item = enChrome.get(clave);
+    if (item && !esDeWhatsApp(item)) {
+      delete d.descargas[clave]; // la 1.1 podía registrar por error archivos que no son de WhatsApp
+    } else if (item) {
+      registrarDescarga(d, item);
     } else {
-      d.existe = false;
-    }
-    if (!d.categoriaManual) Object.assign(d, clasificarDescarga(d, data.contactos, data.ajustes));
-  }
-  await chrome.storage.local.set({ descargas: data.descargas });
-}
-
-// Busca en el historial de descargas de Chrome todo lo que vino de WhatsApp Web
-async function importarDescargasPrevias() {
-  const items = await chrome.downloads.search({ limit: 0 });
-  let n = 0;
-  const { descargas } = await getAll();
-  for (const it of items) {
-    if (esDeWhatsApp(it) && !descargas[it.id]) {
-      await guardarDescarga(it, null);
-      n++;
+      r.existe = false; // ya no está en el historial de Chrome; el registro se queda
+      if (!r.categoriaManual) Object.assign(r, clasificarDescarga(r, d));
     }
   }
-  await reclasificarDescargas();
-  return n;
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  // completa ajustes nuevos (p. ej. palabras de ferretería) sin pisar lo que ya personalizaste
-  const { ajustes } = await chrome.storage.local.get('ajustes');
-  await chrome.storage.local.set({ ajustes: { ...DEFAULT_SETTINGS, ...(ajustes || {}) } });
-  await reclasificarDescargas();
+// Al instalar o actualizar: completa los ajustes nuevos sin pisar los tuyos y pasa los registros al formato nuevo
+chrome.runtime.onInstalled.addListener(() => {
+  modificarDatos(async d => {
+    await chrome.storage.local.remove('chatActual'); // la 1.1 lo guardaba aquí
+    await reclasificar(d);
+  });
 });

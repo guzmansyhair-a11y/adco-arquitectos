@@ -16,6 +16,8 @@
 </header>
 
 <main>
+  <p id="avisoVersion" class="aviso" hidden>⚠ La actualización quedó a medias: sigue trabajando la versión anterior, que no conserva los chats con 🔒.
+    <button id="btnRecargar">Terminar actualización</button> El panel se cierra: ábrelo otra vez y recarga WhatsApp Web (F5).</p>
   <!-- CONTACTOS -->
   <section id="tab-contactos" class="tab activo">
     <div class="barra">
@@ -28,6 +30,7 @@
         <option value="ferreteria">🔩 Ferreterías</option>
         <option value="noGuardados">📵 Sin guardar en mi celular</option>
         <option value="paraGuardar">📇 Por guardar (ferreterías + sin guardar)</option>
+        <option value="conservar">🔒 Se conservan (histórico)</option>
       </select>
       <label class="chk"><input type="checkbox" id="incluirTodos"> Incluir chats donde no he escrito</label>
       <button id="btnEscanear">🔄 Escanear WhatsApp Web</button>
@@ -42,7 +45,7 @@
     </div>
     <table>
       <thead><tr>
-        <th>Nombre en WhatsApp</th><th>Guardar como</th><th>Teléfono</th><th>Rubro</th><th>Categoría</th><th>Mis envíos</th><th>Último envío</th><th>Notas</th><th></th>
+        <th>Nombre en WhatsApp</th><th title="No se borra nada de este chat">🔒 Conservar</th><th>Guardar como</th><th>Teléfono</th><th>Rubro</th><th>Categoría</th><th>Mis envíos</th><th>Último envío</th><th>Notas</th><th></th>
       </tr></thead>
       <tbody id="tablaContactos"></tbody>
     </table>
@@ -55,14 +58,18 @@
       <div class="tarjeta"><b id="mTotal">0</b><span>archivos de WhatsApp en tu PC</span></div>
       <div class="tarjeta"><b id="mPeso">0 MB</b><span>peso total</span></div>
       <div class="tarjeta alerta"><b id="mBorrable">0 MB</b><span>pesados y NO de trabajo</span></div>
+      <div class="tarjeta"><b id="mConservar">0</b><span>🔒 se conservan (histórico)</span></div>
     </div>
+    <p id="avisoNoBorrar" class="aviso" hidden>🔒 «No borrar ningún archivo» está activado en Ajustes: aquí no se puede borrar nada.</p>
     <div class="barra">
       <button id="btnImportar" class="sec">🔍 Buscar descargas anteriores de WhatsApp</button>
       <button id="btnReclasificar" class="sec">↻ Reclasificar</button>
       <select id="filtroMedia">
         <option value="candidatos">Solo candidatos a borrar</option>
         <option value="noTrabajo">Todo lo que no es de trabajo</option>
+        <option value="revisar">Por revisar (no sé de qué chat son)</option>
         <option value="trabajo">Solo trabajo (protegido)</option>
+        <option value="conservar">🔒 Se conservan (histórico)</option>
         <option value="todos">Todos</option>
       </select>
       <button id="btnBorrar" class="peligro" disabled>🗑 Borrar seleccionados</button>
@@ -77,7 +84,8 @@
     <p class="vacio" id="vacioMedia">No hay archivos en esta vista.</p>
 
     <h2>📱 Limpiar también en el teléfono</h2>
-    <p class="nota">WhatsApp no permite que una extensión borre archivos de tu celular. Para liberar espacio allí:
+    <p id="avisoConservar" class="aviso" hidden></p>
+    <p id="notaTelefono" class="nota">WhatsApp no permite que una extensión borre archivos de tu celular. Para liberar espacio allí:
       WhatsApp → <b>Ajustes → Almacenamiento y datos → Administrar almacenamiento</b>, y entra a estos chats
       (los que no son de trabajo) para borrar videos y fotos grandes:</p>
     <ul id="listaTelefono" class="chips"></ul>
@@ -85,6 +93,10 @@
 
   <!-- AJUSTES -->
   <section id="tab-ajustes" class="tab">
+    <label>🔒 Chats que se <b>conservan completos</b> (histórico): nunca se borra nada de los que contengan estas palabras (una por línea).
+      Para un chat con otro nombre, ponle el candado en la tabla de Contactos.
+      <textarea id="aConservar" rows="4"></textarea></label>
+    <label class="chk"><input type="checkbox" id="aNoBorrar"> 🔒 No borrar ningún archivo, de ningún chat</label>
     <label>Palabras que identifican un chat de <b>trabajo</b> (una por línea)
       <textarea id="aPalabras" rows="10"></textarea></label>
     <label>Palabras que identifican una <b>ferretería</b> o tienda de materiales (una por línea)
@@ -97,10 +109,11 @@
     <span id="msgAjustes" class="nota"></span>
     <hr>
     <button id="btnBorrarDatos" class="peligro">Borrar todos los registros de esta extensión</button>
-    <p class="nota">Esto solo borra la lista guardada en la extensión, no toca WhatsApp ni tus archivos.</p>
+    <p class="nota">Esto solo borra la lista guardada en la extensión, no toca WhatsApp ni tus archivos. Los chats con 🔒 y sus archivos se quedan en la lista.</p>
   </section>
 </main>
 
+<script src="comun.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

@@ -1,14 +1,12 @@
 const $ = id => document.getElementById(id);
 
 async function cargar() {
-  const { contactos = {}, descargas = {}, ajustes = { umbralMB: 5 } } =
-    await chrome.storage.local.get(['contactos', 'descargas', 'ajustes']);
-  $('nContactos').textContent = Object.keys(contactos).length;
-  const umbral = (ajustes.umbralMB || 5) * 1024 * 1024;
-  const bytes = Object.values(descargas)
-    .filter(d => d.existe && d.categoria !== 'trabajo' && d.bytes >= umbral)
-    .reduce((s, d) => s + d.bytes, 0);
-  $('nBorrable').textContent = (bytes / 1048576).toFixed(0) + ' MB';
+  const datos = await leerDatos();
+  $('nContactos').textContent = Object.keys(datos.contactos).length;
+  const bytes = Object.values(datos.descargas)
+    .filter(r => esCandidato(r, datos))
+    .reduce((s, r) => s + r.bytes, 0);
+  $('nBorrable').textContent = (bytes / MB).toFixed(0) + ' MB';
 }
 
 $('panel').onclick = () => chrome.runtime.openOptionsPage();
@@ -24,7 +22,8 @@ $('escanear').onclick = async () => {
   try {
     const r = await chrome.tabs.sendMessage(tabs[0].id, { type: 'escanear' });
     $('estado').textContent = r.ok
-      ? `${r.leidos} chats leídos · ${r.nuevos} nuevos · ${r.total} en total`
+      ? `${r.leidos} chats leídos · ${r.nuevos} nuevos · ${r.total} en total. ` +
+        (r.conservados.length ? `🔒 Se conservan: ${r.conservados.slice(0, 5).join(', ')}` : '⚠ Ningún chat con 🔒: revísalo en el panel.')
       : r.error;
   } catch (e) {
     $('estado').textContent = 'Recarga la pestaña de WhatsApp Web (F5) e inténtalo de nuevo.';

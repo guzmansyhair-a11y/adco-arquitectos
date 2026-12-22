@@ -27,15 +27,22 @@
     return '';
   }
 
-  let ultimoChat = null, ultimoPerfil = '';
-  setInterval(() => {
-    const n = nombreChatAbierto();
+  // Avisa qué chat está abierto (nombre = null si no hay ninguno). De esto depende saber de qué
+  // chat viene cada descarga, y por lo tanto qué se conserva.
+  let ultimoChat = null, ultimoPerfil = '', ultimoAviso = 0;
+  function avisarChat(refrescar) {
+    const nombre = nombreChatAbierto();
     const perfil = nombrePerfil(document.querySelector('#main header'));
-    if (n && (n !== ultimoChat || perfil !== ultimoPerfil)) {
-      ultimoChat = n; ultimoPerfil = perfil;
-      enviar({ type: 'chatActual', nombre: n, perfil });
-    }
-  }, 1000);
+    const igual = nombre === ultimoChat && perfil === ultimoPerfil;
+    if (igual && !(refrescar && Date.now() - ultimoAviso > 60000)) return;
+    ultimoChat = nombre; ultimoPerfil = perfil; ultimoAviso = Date.now();
+    enviar({ type: 'chatActual', nombre, perfil });
+  }
+  setInterval(() => avisarChat(false), 1000);
+  // También en cada clic o tecla, ANTES de que WhatsApp lo procese: si cambias de chat y descargas
+  // enseguida, la descarga queda en el chat correcto.
+  document.addEventListener('click', () => avisarChat(true), true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') avisarChat(true); }, true);
 
   // ---------- Detectar cuando TÚ envías un mensaje ----------
   let ultimoRegistro = 0;
