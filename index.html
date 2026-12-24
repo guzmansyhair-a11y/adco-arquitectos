@@ -536,6 +536,27 @@ html:not(.mov) .maqueta-btn { display: none; }
   .campo input, .campo select { min-height: 44px; font-size: 16px; }
   .servicios-ref a, #contacto a:not(.boton) { display: inline-block; padding-block: 10px; }
 }
+/* ===== Modelado 3D del anteproyecto (dic 2026): bloque dentro de «Cómo trabajamos» ===== */
+.modelado { margin-top: clamp(2.4rem, 5vw, 3.6rem); padding-top: clamp(1.6rem, 3vw, 2.4rem); border-top: 1px solid rgba(175, 193, 211, .28); display: grid; grid-template-columns: repeat(12, 1fr); gap: 1.4rem clamp(1rem, 3vw, 2.5rem); align-items: start; scroll-margin-top: 6rem; }
+.modelado-texto { grid-column: 1 / span 5; display: grid; gap: .9rem; align-content: start; }
+.modelado-texto h3 { font-size: clamp(1.9rem, 3.2vw, 2.6rem); }
+.modelado-texto > p:not(.ceja) { color: #D5DEE8; }
+.modelado-puntos { list-style: none; margin: .3rem 0 0; padding: 0; border-top: 1px solid rgba(175, 193, 211, .45); }
+.modelado-puntos li { display: grid; gap: .15rem; padding: .8rem 0; border-bottom: 1px solid rgba(175, 193, 211, .28); }
+.modelado-puntos strong { font-weight: 600; font-size: 1rem; }
+.modelado-puntos span { color: #D5DEE8; font-size: .92rem; }
+/* las dos capturas quedan a la misma altura: el ancho de cada columna sigue la proporción de su imagen */
+.modelado-fotos { grid-column: 6 / span 7; display: grid; grid-template-columns: minmax(0, 1.911fr) minmax(0, 1fr); gap: .7rem; }
+.modelado-fotos figure { margin: 0; display: grid; gap: .5rem; align-content: start; }
+.modelado-fotos img { width: 100%; height: auto; background: #0A1422; outline: 1px solid rgba(175, 193, 211, .3); outline-offset: -1px; }
+.modelado-fotos figcaption { font: 600 .72rem/1.2 var(--texto); letter-spacing: .14em; text-transform: uppercase; color: var(--niebla); }
+.modelado-nota { grid-column: 1 / -1; margin: .15rem 0 0; font-size: .85rem; color: var(--niebla); }
+@media (max-width: 900px) {
+  .modelado-texto, .modelado-fotos { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .modelado-fotos figcaption { letter-spacing: .1em; }
+}
 </style>
 </head>
 <body>
@@ -900,6 +921,23 @@ html:not(.mov) .maqueta-btn { display: none; }
         <li><span class="n">03</span><h3>Construcción</h3><p>Ejecución de la obra con supervisión en sitio, control de calidad y reportes de avance.</p></li>
         <li><span class="n">04</span><h3>Entrega</h3><p>Espacios terminados, limpieza final y recorrido de entrega con el cliente.</p></li>
       </ol>
+      <div class="modelado" id="modelado-3d" aria-labelledby="titulo-modelado">
+        <div class="modelado-texto">
+          <p class="ceja">Modelado 3D</p>
+          <h3 id="titulo-modelado">Su proyecto en 3D, antes de construir</h3>
+          <p>En la etapa de proyecto modelamos el anteproyecto para revisarlo con usted desde cualquier ángulo y ajustar el diseño antes de iniciar la obra.</p>
+          <ul class="modelado-puntos" aria-label="Qué permite el modelo 3D">
+            <li><strong>Se gira y se recorre</strong><span>El modelo se revisa desde cualquier ángulo, en computadora o en celular.</span></li>
+            <li><strong>Maqueta en realidad aumentada</strong><span>En el celular, la maqueta se coloca a escala sobre una mesa.</span></li>
+            <li><strong>Alternativas a comparar</strong><span>Cada opción del anteproyecto se modela para compararla antes de decidir.</span></li>
+          </ul>
+        </div>
+        <div class="modelado-fotos">
+          <figure><img src="img/modelado-3d-conjunto.jpg" width="1125" height="981" alt="Modelo 3D de un anteproyecto de electrolinera: vista de conjunto del predio, con zona de carga para vehículos eléctricos y edificio con cafetería en planta alta" loading="lazy" decoding="async"><figcaption>Vista de conjunto</figcaption></figure>
+          <figure><img src="img/modelado-3d-planta-alta.jpg" width="1113" height="1855" alt="Modelo 3D del mismo anteproyecto: acercamiento a la cafetería en planta alta, sobre columnas" loading="lazy" decoding="async"><figcaption>Cafetería en planta alta</figcaption></figure>
+          <p class="modelado-nota">En las imágenes: anteproyecto de electrolinera con cafetería en planta alta, diciembre de 2026.</p>
+        </div>
+      </div>
       <div class="proceso-nota">
         <figure>
           <img src="img/proceso.jpg" width="960" height="642" alt="Escalera y muro de piedra terminados en la casa SU-03" loading="lazy" decoding="async">
@@ -1210,7 +1248,7 @@ html:not(.mov) .maqueta-btn { display: none; }
   const dos = (n) => String(n).padStart(2, '0');
 
   // ---------- bloques que se levantan al entrar en pantalla (de planta a alzado)
-  const bloques = [...document.querySelectorAll('.seccion-cabeza, .filtros, .fila, .servicios-lista > li, .servicios-sub, .eco, .renta, .proceso-nota, .nosotros-lead, .mision > div, .nosotros-foto, .sociedades-cabeza, .sociedades-lista > li, .contacto-datos, .formulario')];
+  const bloques = [...document.querySelectorAll('.seccion-cabeza, .filtros, .fila, .servicios-lista > li, .servicios-sub, .eco, .renta, .modelado, .proceso-nota, .nosotros-lead, .mision > div, .nosotros-foto, .sociedades-cabeza, .sociedades-lista > li, .contacto-datos, .formulario')];
   if (MOV) bloques.forEach((el) => el.classList.add('pl'));
   if (MOV && !VT && 'IntersectionObserver' in window) {
     // sin animation-timeline: cada bloque espera inclinado bajo la pantalla y se levanta una vez
