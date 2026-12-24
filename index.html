@@ -557,6 +557,13 @@ html:not(.mov) .maqueta-btn { display: none; }
 @media (max-width: 560px) {
   .modelado-fotos figcaption { letter-spacing: .1em; }
 }
+/* recorrido en video: ocupa las dos columnas, arriba de las capturas */
+.modelado-video { grid-column: 1 / -1; }
+.modelado-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0A1422; outline: 1px solid rgba(175, 193, 211, .3); outline-offset: -1px; }
+/* en pantalla ancha y alta, el texto acompaña mientras pasan el video y las capturas */
+@media (min-width: 901px) and (min-height: 760px) {
+  .modelado-texto { position: sticky; top: 6.5rem; }
+}
 </style>
 </head>
 <body>
@@ -930,12 +937,20 @@ html:not(.mov) .maqueta-btn { display: none; }
             <li><strong>Se gira y se recorre</strong><span>El modelo se revisa desde cualquier ángulo, en computadora o en celular.</span></li>
             <li><strong>Maqueta en realidad aumentada</strong><span>En el celular, la maqueta se coloca a escala sobre una mesa.</span></li>
             <li><strong>Alternativas a comparar</strong><span>Cada opción del anteproyecto se modela para compararla antes de decidir.</span></li>
+            <li><strong>Recorrido en video</strong><span>Un video del modelo para presentar el proyecto y compartirlo.</span></li>
           </ul>
         </div>
         <div class="modelado-fotos">
+          <figure class="modelado-video" id="recorrido-3d">
+            <video controls playsinline preload="none" poster="img/modelado-3d-video.jpg" width="1280" height="720" aria-label="Recorrido en video por el modelo 3D de un anteproyecto de electrolinera">
+              <source src="video/modelado-3d-recorrido.mp4" type="video/mp4">
+              <a href="video/modelado-3d-recorrido.mp4">Ver el recorrido 3D en video</a>
+            </video>
+            <figcaption>Recorrido 3D en video · 23 segundos</figcaption>
+          </figure>
           <figure><img src="img/modelado-3d-conjunto.jpg" width="1125" height="981" alt="Modelo 3D de un anteproyecto de electrolinera: vista de conjunto del predio, con zona de carga para vehículos eléctricos y edificio con cafetería en planta alta" loading="lazy" decoding="async"><figcaption>Vista de conjunto</figcaption></figure>
           <figure><img src="img/modelado-3d-planta-alta.jpg" width="1113" height="1855" alt="Modelo 3D del mismo anteproyecto: acercamiento a la cafetería en planta alta, sobre columnas" loading="lazy" decoding="async"><figcaption>Cafetería en planta alta</figcaption></figure>
-          <p class="modelado-nota">En las imágenes: anteproyecto de electrolinera con cafetería en planta alta, diciembre de 2026.</p>
+          <p class="modelado-nota">En el video y las imágenes: anteproyecto de electrolinera en Cuernavaca, Morelos, con cafetería en planta alta (diciembre de 2026).</p>
         </div>
       </div>
       <div class="proceso-nota">
@@ -1214,6 +1229,21 @@ html:not(.mov) .maqueta-btn { display: none; }
   }
   window.addEventListener('hashchange', porHash);
   porHash();
+  // liga con ancla de sección (no de obra): al terminar de cargar tipografías e imágenes la página se reacomoda,
+  // así que el ancla se vuelve a ubicar mientras la persona no haya empezado a moverse
+  (() => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const destino = id && !porId[id] && document.getElementById(id);
+    if (!destino) return;
+    let quieta = true;
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => addEventListener(t, () => { quieta = false; }, { once: true, passive: true }));
+    const ubicar = () => {
+      if (!quieta) return;
+      try { destino.scrollIntoView({ block: 'start', behavior: 'instant' }); } catch (e) { destino.scrollIntoView(); }
+    };
+    addEventListener('load', () => { ubicar(); setTimeout(ubicar, 700); }, { once: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(ubicar);
+  })();
 
   // ---------- formulario: arma el mensaje de WhatsApp
   const form = $('formulario'), enviar = $('f-enviar');
